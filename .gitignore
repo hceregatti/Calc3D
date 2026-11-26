@@ -7,3 +7,4 @@ DerivedData/
 windows/node_modules/
 windows/dist/
 windows/release/
+ios/build
