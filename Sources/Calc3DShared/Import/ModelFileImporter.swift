@@ -139,7 +139,9 @@ public enum ModelFileImporter {
     public static func entryData(in archive: ZipArchive, name: String, maxBytes: Int) throws -> Data {
         guard let size = archive.uncompressedSize(for: name) else { throw ModelFileImportError.invalid3MF }
         guard size <= maxBytes else { throw ModelFileImportError.metadataTooLarge }
-        do { return try archive.data(for: name) } catch { throw ModelFileImportError.invalid3MF }
+        do { return try archive.data(for: name, maxBytes: maxBytes) }
+        catch ZipError.entryTooLarge { throw ModelFileImportError.metadataTooLarge }
+        catch { throw ModelFileImportError.invalid3MF }
     }
 
     private static func readSliceInfo(in archive: ZipArchive, name: String) throws -> ImportedModelData {

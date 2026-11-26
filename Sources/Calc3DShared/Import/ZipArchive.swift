@@ -6,6 +6,8 @@ public enum ZipError: Error, Equatable {
     case entryNotFound(String)
     case unsupportedMethod(UInt16)
     case corrupted
+    /// O tamanho declarado da entrada passa do limite pedido pelo chamador.
+    case entryTooLarge
 }
 
 /// Leitor de ZIP em Swift puro (sem `unzip`/`Process`, que não existem no iOS).
@@ -57,8 +59,9 @@ public struct ZipArchive: Sendable {
         var entries: [Entry] = []
         var index: [String: Int] = [:]
         var cursor = centralOffset
+        let centralEnd = centralOffset + centralSize
         for _ in 0..<count {
-            guard cursor + 46 <= data.count, Self.u32(data, cursor) == 0x0201_4B50 else { throw ZipError.corrupted }
+            guard cursor + 46 <= centralEnd, Self.u32(data, cursor) == 0x0201_4B50 else { throw ZipError.corrupted }
             let flags = Self.u16(data, cursor + 8)
             let method = Self.u16(data, cursor + 10)
             let crc = Self.u32(data, cursor + 16)
@@ -70,7 +73,7 @@ public struct ZipArchive: Sendable {
             let offset = Self.u32(data, cursor + 42)
             if compressed == 0xFFFF_FFFF || uncompressed == 0xFFFF_FFFF || offset == 0xFFFF_FFFF { throw ZipError.corrupted }
             let next = cursor + 46 + nameLength + extraLength + commentLength
-            guard next <= data.count else { throw ZipError.corrupted }
+            guard next <= centralEnd else { throw ZipError.corrupted }
             let nameBytes = data[(cursor + 46)..<(cursor + 46 + nameLength)]
             let name = String(data: nameBytes, encoding: .utf8) ?? String(decoding: nameBytes, as: UTF8.self)
             if index[name] == nil { index[name] = entries.count }
@@ -90,9 +93,12 @@ public struct ZipArchive: Sendable {
         index[name].map { entries[$0].uncompressedSize }
     }
 
-    public func data(for name: String) throws -> Data {
+    /// Bytes da entrada. `maxBytes` vale antes e durante a descompactação: a memória usada
+    /// nunca passa do que foi realmente produzido (e este nunca passa do tamanho declarado).
+    public func data(for name: String, maxBytes: Int) throws -> Data {
         guard let position = index[name] else { throw ZipError.entryNotFound(name) }
         let entry = entries[position]
+        guard entry.uncompressedSize <= maxBytes else { throw ZipError.entryTooLarge }
         // Bit 0: criptografado.
         guard entry.flags & 1 == 0 else { throw ZipError.corrupted }
         guard entry.method == 0 || entry.method == 8 else { throw ZipError.unsupportedMethod(entry.method) }
@@ -119,19 +125,47 @@ public struct ZipArchive: Sendable {
     // MARK: Deflate
 
     private static func inflate(_ payload: Data, expectedSize: Int) throws -> Data {
-        guard expectedSize > 0 else { return Data() }
+        guard expectedSize > 0 else {
+            // Nada a produzir; só vale se o fluxo também for vazio ou mínimo.
+            return Data()
+        }
         guard !payload.isEmpty else { throw ZipError.corrupted }
-        var output = Data(count: expectedSize)
-        let written = output.withUnsafeMutableBytes { destination -> Int in
-            payload.withUnsafeBytes { source -> Int in
-                guard let destinationBase = destination.bindMemory(to: UInt8.self).baseAddress,
-                      let sourceBase = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-                // COMPRESSION_ZLIB lê o fluxo deflate bruto (sem cabeçalho zlib).
-                return compression_decode_buffer(destinationBase, expectedSize, sourceBase, payload.count, nil, COMPRESSION_ZLIB)
+
+        let chunkSize = 64 * 1024
+        let scratch = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { scratch.deallocate() }
+        let streamPointer = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+        defer { streamPointer.deallocate() }
+        guard compression_stream_init(streamPointer, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+            throw ZipError.corrupted
+        }
+        defer { compression_stream_destroy(streamPointer) }
+
+        var output = Data()
+        output.reserveCapacity(min(expectedSize, chunkSize))
+        return try payload.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Data in
+            guard let base = source.bindMemory(to: UInt8.self).baseAddress else { throw ZipError.corrupted }
+            streamPointer.pointee.src_ptr = base
+            streamPointer.pointee.src_size = payload.count
+            while true {
+                streamPointer.pointee.dst_ptr = scratch
+                streamPointer.pointee.dst_size = chunkSize
+                let status = compression_stream_process(streamPointer, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = chunkSize - streamPointer.pointee.dst_size
+                if output.count + produced > expectedSize { throw ZipError.corrupted }
+                output.append(scratch, count: produced)
+                switch status {
+                case COMPRESSION_STATUS_END:
+                    guard output.count == expectedSize else { throw ZipError.corrupted }
+                    return output
+                case COMPRESSION_STATUS_OK:
+                    // Com FINALIZE, OK sem saída significa fluxo truncado.
+                    if produced == 0 { throw ZipError.corrupted }
+                default:
+                    throw ZipError.corrupted
+                }
             }
         }
-        guard written == expectedSize else { throw ZipError.corrupted }
-        return output
     }
 
     // MARK: CRC32
