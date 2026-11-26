@@ -31,8 +31,8 @@ private struct Device {
     var meta: SyncMetadata
 
     @discardableResult
-    mutating func sync() throws -> SyncReport {
-        let r = try engine.sync(local: data, metadata: meta, backupDirectory: backup)
+    mutating func sync(allowMassDeletion: Bool = false) throws -> SyncReport {
+        let r = try engine.sync(local: data, metadata: meta, backupDirectory: backup, allowMassDeletion: allowMassDeletion)
         data = r.data
         meta = r.metadata
         return r
@@ -897,6 +897,199 @@ private func skippedMessages(_ r: SyncReport) -> [String] {
         #expect(SyncHash.payloadHash(f) == expected)
         #expect(expected.count == 64)
         #expect(SyncHash.payloadHash(Optional<Filament>.none) == "")
+    }
+
+    // MARK: - Fix round 1
+
+    // I-1: sem histórico local (primeira vez, metadados apagados), o remoto vence campos em conflito.
+
+    @Test func firstSyncSettingsConflictRemoteWinsAndBackupKeepsLocal() throws {
+        let w = try World(); defer { w.cleanup() }
+        var mac = try w.device("mac", data: sample())
+        try mac.sync()
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        local.company.companyName = "Outra"
+        var phone = try w.device("iphone", data: local)
+        let r = try phone.sync()
+        #expect(phone.data.settings.powerWatts == 200)
+        #expect(phone.data.company.companyName == "Oficina")
+        let folderSettings = try #require(try w.folder().readFields("settings").document)
+        #expect(try folderSettings.decode(ShopSettings.self).powerWatts == 200)
+        let folderCompany = try #require(try w.folder().readFields("company").document)
+        #expect(try folderCompany.decode(CompanyProfile.self).companyName == "Oficina")
+        // Os valores locais que perderam estão no backup da primeira vez.
+        let url = try #require(r.warnings.compactMap { if case .firstSyncBackup(let u) = $0 { u } else { nil } }.first)
+        let backup = try JSONDecoder().decode(LocalData.self, from: Data(contentsOf: url))
+        #expect(backup.settings.powerWatts == 333)
+        #expect(backup.company.companyName == "Outra")
+        try mac.sync()
+        #expect(mac.data.settings.powerWatts == 200 && mac.data.company.companyName == "Oficina")
+    }
+
+    @Test func metadataWipedStaleSettingsDoNotOverwriteNewerRemote() throws {
+        let w = try World(); defer { w.cleanup() }
+        var data = sample()
+        data.settings.laborRate = 40
+        var mac = try w.device("mac", data: data)
+        var phone = try w.device("iphone")
+        try mac.sync(); try phone.sync()
+        phone.data.settings.laborRate = 77
+        phone.data.company.phone = "novo"
+        try phone.sync()
+        // O Mac perde os metadados e ainda tem os valores antigos.
+        mac.meta = SyncMetadata(deviceID: "mac")
+        try mac.sync()
+        #expect(mac.data.settings.laborRate == 77)
+        #expect(mac.data.company.phone == "novo")
+        try phone.sync()
+        #expect(phone.data.settings.laborRate == 77)
+        #expect(normalized(mac.data) == normalized(phone.data))
+    }
+
+    @Test func settingsPlaceholderOnFirstSyncDoesNotPublishLocalAsHistory() throws {
+        let w = try World(); defer { w.cleanup() }
+        var mac = try w.device("mac", data: sample())
+        try mac.sync()
+        let real = w.syncRoot.appendingPathComponent("settings.json")
+        let placeholder = w.syncRoot.appendingPathComponent(".settings.json.icloud")
+        try FileManager.default.moveItem(at: real, to: placeholder)
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        var phone = try w.device("iphone", data: local)
+        let r = try phone.sync()
+        #expect(skippedMessages(r).contains { $0.contains("settings.json") })
+        #expect(phone.meta.settingsDocument == nil)
+        #expect(phone.data.settings.powerWatts == 333)
+        #expect(!FileManager.default.fileExists(atPath: real.path))
+        #expect(FileManager.default.fileExists(atPath: placeholder.path))
+        try FileManager.default.moveItem(at: placeholder, to: real)
+        try phone.sync()
+        #expect(phone.data.settings.powerWatts == 200)
+        try mac.sync()
+        #expect(mac.data.settings.powerWatts == 200)
+    }
+
+    @Test func companyLocalOnlyFieldIsKept() throws {
+        let w = try World(); defer { w.cleanup() }
+        var mac = try w.device("mac", data: sample())
+        try mac.sync()
+        // Documento remoto sem "website" (ex.: gravado por uma versão que não tinha o campo).
+        let f = try w.folder()
+        var doc = try #require(f.readFields("company").document)
+        doc.values["website"] = nil
+        doc.stamps["website"] = nil
+        try f.writeFields(doc, name: "company")
+        var local = LocalData()
+        local.company.website = "site.com"
+        local.company.companyName = "Oficina"
+        var phone = try w.device("iphone", data: local)
+        try phone.sync()
+        #expect(phone.data.company.website == "site.com")
+        #expect(phone.data.company.companyName == "Oficina")
+        try mac.sync()
+        #expect(mac.data.company.website == "site.com")
+    }
+
+    // I-2: relógios por aparelho; quem fica com o UUID está um dia atrasado.
+
+    @Test func keepBothConflictSurvivesClockSkew() throws {
+        let w = try World(); defer { w.cleanup() }
+        let phoneClock = TestClock(start: 800_000_000)
+        let macClock = TestClock(start: 800_000_000 - 86_400)
+        let x = UUID()
+        var phone = try w.device("iphone", data: LocalData(parts: [part("Do iPhone", id: x)]), clock: { phoneClock.now() })
+        var mac = try w.device("mac", data: LocalData(parts: [part("Do Mac", id: x)]), clock: { macClock.now() })
+        try phone.sync()
+        try mac.sync()  // "mac" > "iphone": o Mac fica com o UUID
+        try phone.sync()
+        try mac.sync()
+        for d in [mac, phone] {
+            #expect(d.data.parts.count == 2)
+            #expect(d.data.parts.first { $0.id == x }?.job.name == "Do Mac")
+            #expect(d.data.parts.first { $0.id != x }?.job.name == "Do iPhone (cópia)")
+        }
+        let files = w.snapshot()
+        let (m, p) = (mac.data, phone.data)
+        try phone.sync(); try mac.sync()
+        #expect(w.snapshot() == files)
+        #expect(mac.data == m && phone.data == p)
+    }
+
+    // I-3: rede de segurança contra exclusão em massa.
+
+    @Test func emptyLocalDataDoesNotTombstoneEverything() throws {
+        let w = try World(); defer { w.cleanup() }
+        var data = sample()
+        data.parts = (0..<6).map { part("P\($0)") }
+        var mac = try w.device("mac", data: data)
+        try mac.sync()
+        let full = mac.data
+        let metaBefore = mac.meta.records
+        mac.data.parts = []  // a store de peças não carregou
+        let r = try mac.sync()
+        #expect(r.warnings.contains(.massDeletionSuspected(kind: "parts", count: 6)))
+        let envs = try w.folder().readEnvelopes(.parts, as: QuoteRecord.self).items
+        #expect(envs.count == 6 && envs.allSatisfy { !$0.stamp.deleted })
+        // Nada perdido: os registros voltam da pasta e os metadados não mudam.
+        #expect(normalized(mac.data).parts == normalized(full).parts)
+        #expect(mac.meta.records == metaBefore)
+    }
+
+    @Test func reSyncWithReportMetadataAndFreshDataDoesNotTombstoneAdoptedRecords() throws {
+        let w = try World(); defer { w.cleanup() }
+        var data = sample()
+        data.parts = (0..<3).map { part("P\($0)") }
+        var mac = try w.device("mac", data: data)
+        try mac.sync()
+        let phone = try w.device("iphone")
+        let fresh = phone.data
+        let report = try phone.engine.sync(local: fresh, metadata: phone.meta, backupDirectory: phone.backup)
+        #expect(report.data.parts.count == 3)
+        // Erro do chamador: descarta report.data, guarda report.metadata e sincroniza os dados antigos.
+        let r2 = try phone.engine.sync(local: fresh, metadata: report.metadata, backupDirectory: phone.backup)
+        #expect(r2.warnings.contains(.massDeletionSuspected(kind: "parts", count: 3)))
+        let envs = try w.folder().readEnvelopes(.parts, as: QuoteRecord.self).items
+        #expect(envs.count == 3 && envs.allSatisfy { !$0.stamp.deleted })
+        #expect(r2.data.parts.count == 3)
+        try mac.sync()
+        #expect(mac.data.parts.count == 3)
+    }
+
+    @Test func smallLegitimateDeletionsStillPropagate() throws {
+        let w = try World(); defer { w.cleanup() }
+        var data = sample()
+        data.parts = (0..<10).map { part("P\($0)") }
+        data.filaments = [filament("A"), filament("B")]
+        var mac = try w.device("mac", data: data)
+        var phone = try w.device("iphone")
+        try mac.sync(); try phone.sync()
+        let goneParts = Set(mac.data.parts.prefix(2).map(\.id))
+        mac.data.parts.removeFirst(2)
+        let goneFilament = mac.data.filaments[0].id
+        mac.data.filaments.removeFirst()  // 1 de 2
+        let r = try mac.sync()
+        #expect(!r.warnings.contains { if case .massDeletionSuspected = $0 { true } else { false } })
+        try phone.sync()
+        #expect(phone.data.parts.count == 8 && phone.data.parts.allSatisfy { !goneParts.contains($0.id) })
+        #expect(phone.data.filaments.count == 1 && !phone.data.filaments.contains { $0.id == goneFilament })
+    }
+
+    @Test func allowMassDeletionTrueApplies() throws {
+        let w = try World(); defer { w.cleanup() }
+        var data = sample()
+        data.parts = (0..<6).map { part("P\($0)") }
+        var mac = try w.device("mac", data: data)
+        var phone = try w.device("iphone")
+        try mac.sync(); try phone.sync()
+        mac.data.parts = []
+        let r = try mac.sync(allowMassDeletion: true)
+        #expect(!r.warnings.contains { if case .massDeletionSuspected = $0 { true } else { false } })
+        #expect(mac.data.parts.isEmpty)
+        let envs = try w.folder().readEnvelopes(.parts, as: QuoteRecord.self).items
+        #expect(envs.count == 6 && envs.allSatisfy { $0.stamp.deleted })
+        try phone.sync()
+        #expect(phone.data.parts.isEmpty)
     }
 
     @Test(arguments: [1, 2, 3, 4, 5, 6] as [UInt64])

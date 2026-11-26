@@ -8,9 +8,19 @@ import Foundation
 /// `sync` é síncrono e faz E/S coordenada (pode bloquear esperando o iCloud): chame fora da
 /// main thread. A classe é `Sendable` sem estado mutável (só `let`); duas chamadas simultâneas
 /// sobre a mesma pasta são seguras para os arquivos (o `NSFileCoordinator` serializa), mas o
-/// chamador deve serializar as sincronizações de um mesmo aparelho, porque cada uma parte dos
-/// metadados devolvidos pela anterior. Se os dados locais mudarem enquanto `sync` roda, o
-/// chamador deve sincronizar de novo em vez de sobrescrever a edição com `report.data`.
+/// chamador deve serializar as sincronizações de um mesmo aparelho.
+///
+/// ## Contrato do chamador (dados e metadados andam juntos)
+/// `report.data` e `report.metadata` formam um par: os metadados dizem quais registros este
+/// aparelho já conhece, e um id conhecido ausente dos dados é lido como EXCLUSÃO local.
+/// 1. Grave `report.data` nas stores ANTES de gravar `report.metadata`. Se o app morrer entre os
+///    dois, os metadados antigos com os dados novos só fazem registros parecerem novos (seguro);
+///    o contrário faria registros adotados parecerem excluídos.
+/// 2. Se os dados locais mudaram durante a sincronização e o relatório for descartado, sincronize
+///    de novo com os metadados ANTERIORES (os que foram passados a esta chamada) e os dados
+///    atuais. Nunca combine `report.metadata` com dados que não incluem `report.data`: os
+///    registros adotados nesta rodada virariam lápides. (Uma rede de segurança,
+///    `massDeletionSuspected`, barra os casos grandes, mas não os pequenos.)
 ///
 /// ## Regras (por tipo de registro: `parts`, `quotes`, `filaments`)
 /// - Envelope local: com `RecordMeta` e mesmo hash ⇒ carimbo do metadado (sem churn); hash
@@ -35,8 +45,17 @@ import Foundation
 /// - Parâmetros e empresa: `FieldDocument` campo a campo. Na primeira vez, campos ainda com o
 ///   valor padrão do tipo recebem carimbo `distantPast`, para que um aparelho novo nunca
 ///   sobrescreva valores reais com padrões.
+/// - Conflito "manter os dois": o envelope local legacy com conteúdo diferente do remoto recebe
+///   carimbo estritamente mais novo que o remoto, para a resolução não depender dos relógios.
 /// - Imagens: união das duas pastas, nas duas direções; nunca apaga.
 /// - Lápides com mais de `tombstoneRetention` são removidas da pasta e do metadado.
+/// - Exclusão em massa: se num tipo as novas lápides forem >= 5 e mais da metade dos registros
+///   conhecidos, ou todos quando há >= 3 conhecidos, nenhuma é criada (aviso
+///   `massDeletionSuspected`; os registros voltam da pasta). Depois de o usuário confirmar,
+///   chame com `allowMassDeletion: true`.
+/// - Parâmetros/empresa sem histórico neste aparelho (`previous == nil`): o remoto vence os campos
+///   em conflito; campos só locais e iguais ao remoto ficam. Se o arquivo remoto foi pulado, nada
+///   é gravado e o histórico continua vazio.
 /// - Antes da primeira sincronização (`lastSync == nil`) grava `backup-<data>.json` com os
 ///   dados locais; se falhar, lança `SyncEngineError.backupFailed` sem tocar na pasta.
 public final class SyncEngine: Sendable {
@@ -46,14 +65,24 @@ public final class SyncEngine: Sendable {
     public let folder: SyncFolder
     public let images: ImageFiles
     private let clock: @Sendable () -> Date
+    /// Só para testes: roda imediatamente antes de gravar cada registro na pasta.
+    private let beforeRecordWrite: (@Sendable (SyncKind, UUID) -> Void)?
 
-    public init(folder: SyncFolder, images: ImageFiles, clock: @escaping @Sendable () -> Date = Date.init) {
+    public convenience init(folder: SyncFolder, images: ImageFiles, clock: @escaping @Sendable () -> Date = Date.init) {
+        self.init(folder: folder, images: images, clock: clock, beforeRecordWrite: nil)
+    }
+
+    init(folder: SyncFolder, images: ImageFiles, clock: @escaping @Sendable () -> Date,
+         beforeRecordWrite: (@Sendable (SyncKind, UUID) -> Void)?) {
         self.folder = folder
         self.images = images
         self.clock = clock
+        self.beforeRecordWrite = beforeRecordWrite
     }
 
-    public func sync(local: LocalData, metadata: SyncMetadata, backupDirectory: URL) throws -> SyncReport {
+    public func sync(
+        local: LocalData, metadata: SyncMetadata, backupDirectory: URL, allowMassDeletion: Bool = false
+    ) throws -> SyncReport {
         let now = clock()
         var warnings = Warnings()
         if metadata.lastSync == nil {
@@ -62,12 +91,12 @@ public final class SyncEngine: Sendable {
 
         var meta = metadata
         var data = local
-        data.parts = syncRecords(.parts, local.parts, meta: &meta, now: now, warnings: &warnings,
-                                 makeCopy: Self.copyPart, check: nil)
-        data.proposals = syncRecords(.quotes, local.proposals, meta: &meta, now: now, warnings: &warnings,
-                                     makeCopy: Self.copyProposal, check: Self.stockDivergence)
-        data.filaments = syncRecords(.filaments, local.filaments, meta: &meta, now: now, warnings: &warnings,
-                                     makeCopy: Self.copyFilament, check: nil)
+        data.parts = syncRecords(.parts, local.parts, meta: &meta, now: now, allowMassDeletion: allowMassDeletion,
+                                 warnings: &warnings, makeCopy: Self.copyPart, check: nil)
+        data.proposals = syncRecords(.quotes, local.proposals, meta: &meta, now: now, allowMassDeletion: allowMassDeletion,
+                                     warnings: &warnings, makeCopy: Self.copyProposal, check: Self.stockDivergence)
+        data.filaments = syncRecords(.filaments, local.filaments, meta: &meta, now: now, allowMassDeletion: allowMassDeletion,
+                                     warnings: &warnings, makeCopy: Self.copyFilament, check: nil)
 
         (data.settings, meta.settingsDocument) = syncFields(
             "settings", local: local.settings, defaults: ShopSettings.defaults, previous: metadata.settingsDocument,
@@ -93,6 +122,7 @@ public final class SyncEngine: Sendable {
         _ localRecords: [P],
         meta: inout SyncMetadata,
         now: Date,
+        allowMassDeletion: Bool,
         warnings: inout Warnings,
         makeCopy: (P, UUID) -> P?,
         check: ((SyncEnvelope<P>, SyncEnvelope<P>, RecordMeta?) -> Bool)?
@@ -141,7 +171,16 @@ public final class SyncEngine: Sendable {
             } else {
                 env = SyncEnvelope(id: id, stamp: SyncStamp(updatedAt: now, deviceID: deviceID, deleted: false),
                                    legacy: true, payload: r)
-                if let re = remoteByID[id], re.payload == r { env = re }  // mesmo conteúdo: adota o carimbo
+                if let re = remoteByID[id] {
+                    if re.payload == r {
+                        env = re  // mesmo conteúdo: adota o carimbo
+                    } else {
+                        // Conflito "manter os dois": o envelope local precisa ser estritamente mais novo
+                        // que o remoto, senão, com o relógio deste aparelho atrasado, a versão que fica
+                        // com o UUID perderia (sem cópia) para a versão antiga do outro aparelho depois.
+                        env.stamp.updatedAt = Self.after(now, re.stamp.updatedAt)
+                    }
+                }
             }
             if heldBack.contains(id) {
                 // Guarda a hora da edição para a próxima vez, mas nunca cria metadado para um
@@ -153,6 +192,7 @@ public final class SyncEngine: Sendable {
         }
 
         // 3. Exclusões locais: no metadado deste tipo, ausentes dos dados.
+        var newTombstones: [SyncEnvelope<P>] = []
         for (id, m) in oldRecords where m.kind == k && !localIDs.contains(id) {
             let stamp = m.stamp.deleted
                 ? m.stamp
@@ -161,7 +201,19 @@ public final class SyncEngine: Sendable {
                 heldMeta[id] = RecordMeta(kind: k, stamp: stamp, payloadHash: "")
                 continue
             }
-            localEnvs.append(SyncEnvelope(id: id, stamp: stamp, legacy: false, payload: nil))
+            let env = SyncEnvelope<P>(id: id, stamp: stamp, legacy: false, payload: nil)
+            if m.stamp.deleted { localEnvs.append(env) } else { newTombstones.append(env) }
+        }
+        // Rede de segurança: sumiço em massa (store que não carregou, chamador que guardou os
+        // metadados de um relatório descartado) não vira lápide. Sem a lápide, a mesclagem traz
+        // as versões da pasta de volta para os dados locais e os metadados ficam como estavam.
+        let knownLive = oldRecords.values.filter { $0.kind == k && !$0.stamp.deleted }.count
+        let count = newTombstones.count
+        let suspicious = (count >= 5 && count * 2 > knownLive) || (knownLive >= 3 && count == knownLive)
+        if suspicious && !allowMassDeletion {
+            warnings.add(.massDeletionSuspected(kind: k, count: count))
+        } else {
+            localEnvs += newTombstones
         }
 
         if let check {
@@ -190,11 +242,15 @@ public final class SyncEngine: Sendable {
         var notDownloadedTargets = Set<UUID>()
         for env in outcome.merged where outcome.remoteChanged.contains(env.id) {
             do {
+                beforeRecordWrite?(kind, env.id)
                 try folder.write(env, kind: kind)
             } catch SyncFolderError.targetNotDownloaded(let name) {
                 warnings.add(.skippedFile("\(k)/\(name) (ainda não baixado)"))
                 notDownloadedTargets.insert(env.id)
             } catch {
+                // O metadado ainda é atualizado (passo 6): a mesclagem já viu a versão remota e
+                // resolveu o conflito, então o registro não é mais "nunca mesclado". Com o hash
+                // igual ao metadado, a próxima sincronização reenvia o mesmo envelope.
                 warnings.add(.writeFailed("\(k)/\(env.id.uuidString).json: \(error)"))
             }
         }
@@ -315,19 +371,29 @@ public final class SyncEngine: Sendable {
 
         let (remoteDoc, skipped) = folder.readFields(name)
         if let skipped {
+            // Não grava por cima e não guarda `localDoc` como histórico: sem ter visto o remoto,
+            // os carimbos locais da primeira vez venceriam valores mais novos depois.
             warnings.add(skipWarning(skipped))
-            return (local, localDoc)  // não grava por cima; guarda os carimbos locais
+            return (local, previous)
         }
         if previous == nil, let remoteDoc {
-            // Primeira vez com o mesmo valor do remoto: adota o carimbo (nada a regravar).
-            for (key, value) in localDoc.values where remoteDoc.values[key] == value {
-                if let s = remoteDoc.stamps[key] { localDoc.stamps[key] = s }
+            // Sem histórico neste aparelho (primeira vez ou metadados perdidos), o remoto vence
+            // os campos em conflito; os valores locais perdidos estão no backup da primeira vez.
+            for (key, value) in localDoc.values {
+                guard let remoteValue = remoteDoc.values[key] else { continue }  // só local: mantém
+                let remoteStamp = remoteDoc.stamps[key] ?? .distantPast
+                if remoteValue == value {
+                    localDoc.stamps[key] = remoteStamp  // igual: adota o carimbo (nada a regravar)
+                } else if remoteStamp > .distantPast {
+                    localDoc.stamps[key] = .distantPast  // abaixo de qualquer carimbo remoto real
+                }
+                // Remoto com `distantPast` = padrão nunca editado lá: o valor local real vence.
             }
         }
         let merged = remoteDoc.map { FieldDocument.merge(localDoc, $0) } ?? localDoc
         guard let value = try? merged.decode(T.self) else {
             warnings.add(.skippedFile("\(name).json (conteúdo incompatível)"))
-            return (local, localDoc)
+            return (local, previous)
         }
         if merged != remoteDoc {
             do { try folder.writeFields(merged, name: name) }
