@@ -1,20 +1,23 @@
-import Calc3DShared
 import Foundation
 
-/// Persists quote snapshots in versioned JSON stored locally in UserDefaults.
-struct QuotesStore {
-    private let defaults: UserDefaults
+/// Persists quote snapshots in versioned JSON (UserDefaults on Mac, a file on iPhone).
+public struct QuotesStore: Sendable {
+    private let backend: StoreBackend
 
-    static let storageKey = "calc3d.quotes.v1"
+    public static let storageKey = "calc3d.quotes.v1"
     private static let currentVersion = 1
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    public init(defaults: UserDefaults = .standard) {
+        backend = .defaults(defaults)
     }
 
-    func load() -> [QuoteRecord] {
+    public init(fileURL: URL) {
+        backend = .file(fileURL)
+    }
+
+    public func load() -> [QuoteRecord] {
         guard
-            let data = defaults.data(forKey: Self.storageKey),
+            let data = backend.read(Self.storageKey),
             let payload = try? JSONDecoder().decode(Payload.self, from: data),
             payload.version == Self.currentVersion
         else {
@@ -23,10 +26,10 @@ struct QuotesStore {
         return payload.records.sorted { $0.savedAt > $1.savedAt }
     }
 
-    func save(_ records: [QuoteRecord]) {
+    public func save(_ records: [QuoteRecord]) {
         let payload = Payload(version: Self.currentVersion, records: records)
         guard let data = try? JSONEncoder().encode(payload) else { return }
-        defaults.set(data, forKey: Self.storageKey)
+        backend.write(data, key: Self.storageKey)
     }
 
     private struct Payload: Codable {
