@@ -22,9 +22,9 @@ struct EstimationSettings: Sendable {
     var wallThicknessMM = 0.9
 }
 
-struct WeightEstimate: Sendable, Equatable {
-    let grams: Double
-    let pieces: Int
+public struct WeightEstimate: Sendable, Equatable {
+    public let grams: Double
+    public let pieces: Int
 }
 
 /// Estima o peso de um modelo pelo volume. É uma aproximação: casca (paredes + topo/base) maciça mais

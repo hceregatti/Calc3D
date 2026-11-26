@@ -1,15 +1,13 @@
-import AppKit
 import Calc3DCore
-import Calc3DShared
+import Foundation
 import Observation
-import UniformTypeIdentifiers
 
 /// Estado e regras do cálculo de uma peça: dados da impressão, resultado e importação de arquivo.
 /// Usado na tela "Calcular peça" e no cálculo de peças feito dentro de um orçamento.
 @MainActor
 @Observable
-final class PartCalculator {
-    var job: PrintJob {
+public final class PartCalculator {
+    public var job: PrintJob {
         didSet {
             guard job != oldValue else { return }
             if job.partWeight != oldValue.partWeight { importedWeightNeedsInput = false; importedWeightIsEstimate = false }
@@ -24,58 +22,52 @@ final class PartCalculator {
         }
     }
 
-    var settings: ShopSettings {
+    public var settings: ShopSettings {
         didSet {
             guard settings != oldValue else { return }
             recalculate()
         }
     }
 
-    private(set) var result: CostResult
-    private(set) var importFeedback: String?
-    private(set) var isImportingModel = false
-    private(set) var importedWeightNeedsInput = false
+    public private(set) var result: CostResult
+    public private(set) var importFeedback: String?
+    public private(set) var isImportingModel = false
+    public private(set) var importedWeightNeedsInput = false
     /// Peso preenchido por estimativa de volume (aproximação), não pelo fatiador.
-    private(set) var importedWeightIsEstimate = false
-    private(set) var importedTimeNeedsInput = false
+    public private(set) var importedWeightIsEstimate = false
+    public private(set) var importedTimeNeedsInput = false
 
-    @ObservationIgnored var onJobChange: ((PrintJob) -> Void)?
+    @ObservationIgnored public var onJobChange: ((PrintJob) -> Void)?
 
-    var canPrice: Bool {
+    public var canPrice: Bool {
         result.suggestedPrice.map { $0.isFinite && $0 >= 0 } ?? false
     }
 
-    var snapshot: QuoteRecord {
+    public var snapshot: QuoteRecord {
         QuoteRecord(job: job, settings: settings, result: result)
     }
 
-    init(job: PrintJob = .defaults, settings: ShopSettings) {
+    public init(job: PrintJob = .defaults, settings: ShopSettings) {
         self.job = job
         self.settings = settings
         self.result = CostCalculator.calculate(settings: settings, job: job)
     }
 
     /// Substitui os dados da peça e limpa o estado de importação.
-    func load(_ job: PrintJob) {
+    public func load(_ job: PrintJob) {
         clearImportState()
         self.job = job
     }
 
-    func clearImportState() {
+    public func clearImportState() {
         importFeedback = nil
         importedWeightNeedsInput = false
         importedWeightIsEstimate = false
         importedTimeNeedsInput = false
     }
 
-    func importModel() {
-        let panel = NSOpenPanel()
-        panel.title = "Importar modelo 3D"
-        panel.allowedContentTypes = ["stl", "3mf"].compactMap { UTType(filenameExtension: $0) }
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-
+    /// Lê o arquivo em segundo plano e aplica os dados à peça. A escolha do arquivo fica com a plataforma.
+    public func importModel(from url: URL) {
         isImportingModel = true
         importFeedback = nil
         Task { @MainActor [weak self] in
@@ -94,7 +86,7 @@ final class PartCalculator {
         }
     }
 
-    func applyImportedModel(_ data: ImportedModelData) {
+    public func applyImportedModel(_ data: ImportedModelData) {
         importFeedback = nil
         var importedJob = job
         importedJob.name = data.name
