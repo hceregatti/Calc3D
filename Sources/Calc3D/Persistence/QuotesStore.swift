@@ -1,3 +1,4 @@
+import Calc3DShared
 import Foundation
 
 /// Persists quote snapshots in versioned JSON stored locally in UserDefaults.

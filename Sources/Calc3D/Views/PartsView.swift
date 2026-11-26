@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Histórico de cálculos de peças, com seleção múltipla para gerar orçamentos.

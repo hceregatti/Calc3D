@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Lista e edição de orçamentos, montados a partir do histórico de peças.

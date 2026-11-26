@@ -1,5 +1,6 @@
 import AppKit
 import Calc3DCore
+import Calc3DShared
 import Observation
 import SwiftUI
 
