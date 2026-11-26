@@ -1,0 +1,57 @@
+name: Calc3DiOS
+options:
+  bundleIdPrefix: com.hceregatti
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  Calc3D:
+    path: ..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ${IOS_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Calc3DiOS:
+    type: application
+    platform: iOS
+    sources:
+      - Calc3DiOS
+    dependencies:
+      - package: Calc3D
+        product: Calc3DCore
+      - package: Calc3D
+        product: Calc3DShared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Calc3DiOS/Info.plist
+      properties:
+        CFBundleDisplayName: Calc3D
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+  Calc3DiOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Calc3DiOSTests
+    dependencies:
+      - target: Calc3DiOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d.tests
+schemes:
+  Calc3DiOS:
+    build:
+      targets:
+        Calc3DiOS: all
+        Calc3DiOSTests: [test]
+    test:
+      targets:
+        - Calc3DiOSTests

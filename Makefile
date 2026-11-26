@@ -9,7 +9,10 @@ TEST_FLAGS := $(if $(wildcard $(CLT)/usr/lib/swift/host/plugins/testing), \
 	-Xlinker -F -Xlinker $(CLT)/Library/Developer/Frameworks \
 	-Xlinker -rpath -Xlinker $(CLT)/Library/Developer/Frameworks)
 
-.PHONY: build run test app dmg open install clean web web-test web-build windows windows-test windows-dist
+IOS_SIM ?= iPhone 17e
+IOS_DEST := platform=iOS Simulator,name=$(IOS_SIM)
+
+.PHONY: build run test app dmg open install clean web web-test web-build windows windows-test windows-dist ios-project ios-build ios-test
 
 build:          ## Compila em modo debug
 	swift build
@@ -56,3 +59,12 @@ windows-test:   ## Testes do app Windows e do que ele reaproveita da web
 windows-dist:   ## Gera o instalador .exe em windows/release (precisa ser no Windows)
 	cd web && npm install
 	cd windows && npm install && npm run dist
+
+ios-project:    ## Gera ios/Calc3DiOS.xcodeproj (XcodeGen; defina IOS_TEAM_ID)
+	cd ios && xcodegen generate
+
+ios-build: ios-project  ## Compila o app iOS para o simulador
+	xcodebuild -project ios/Calc3DiOS.xcodeproj -scheme Calc3DiOS -destination "$(IOS_DEST)" -derivedDataPath ios/build build
+
+ios-test: ios-project   ## Roda os testes do app iOS no simulador
+	xcodebuild -project ios/Calc3DiOS.xcodeproj -scheme Calc3DiOS -destination "$(IOS_DEST)" -derivedDataPath ios/build test
