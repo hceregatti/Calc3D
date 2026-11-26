@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Números são sempre `Double`: inteiros até 2^53 (centavos, contadores) são exatos e
 /// um `1` Int e um `1.0` Double viram o mesmo `.number(1)`, então ciclos de
-/// decode/encode não geram diferenças espúrias. Inteiros fora de ±2^53 perdem precisão.
+/// decode/encode não geram diferenças espúrias. Inteiros fora de ±2^53 não são suportados: perdem precisão e podem falhar ao decodificar.
 public indirect enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
@@ -16,11 +16,33 @@ public indirect enum JSONValue: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { self = .null }
-        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
+        // Double antes de Bool: o decoder rejeita `true` como Double, mas algumas versões
+        // aceitam 0/1 como Bool, o que transformaria um Int 1 em `.bool(true)`.
         else if let d = try? c.decode(Double.self) { self = .number(d) }
+        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
         else if let s = try? c.decode(String.self) { self = .string(s) }
         else if let a = try? c.decode([JSONValue].self) { self = .array(a) }
         else { self = .object(try c.decode([String: JSONValue].self)) }
+    }
+
+    /// Constrói a partir de JSON em texto sem depender de coerção do `JSONDecoder`:
+    /// booleanos são distinguidos pelo tipo CoreFoundation, nunca pelo valor 0/1.
+    init(jsonData: Data) throws {
+        let any = try JSONSerialization.jsonObject(with: jsonData, options: [.fragmentsAllowed])
+        self = JSONValue(foundation: any)
+    }
+
+    private init(foundation any: Any) {
+        switch any {
+        case is NSNull: self = .null
+        case let n as NSNumber:
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { self = .bool(n.boolValue) }
+            else { self = .number(n.doubleValue) }
+        case let s as String: self = .string(s)
+        case let a as [Any]: self = .array(a.map { JSONValue(foundation: $0) })
+        case let o as [String: Any]: self = .object(o.mapValues { JSONValue(foundation: $0) })
+        default: self = .null
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -45,28 +67,40 @@ public indirect enum JSONValue: Codable, Equatable, Sendable {
 /// Regras de `merge`: por campo, vence o carimbo mais novo; em empate, vence o valor
 /// cujo JSON (chaves ordenadas) é maior byte a byte, o que é determinístico e
 /// independente da ordem dos argumentos. Chaves presentes só de um lado são mantidas
-/// (união). Campos removidos do tipo não são propagados; já um opcional que passa a
-/// `nil` é gravado como `.null` com carimbo novo e por isso se propaga.
+/// (união). Em `init(_:previous:now:)`, só as chaves em `clearableKeys` (opcionais do
+/// tipo, que `nil` omite do JSON) que somem viram `.null` com carimbo novo e assim se
+/// propagam. Qualquer outra chave de `previous` ausente da codificação (campo de um app
+/// mais novo, ou removido do tipo) é mantida intacta, com valor e carimbo.
 public struct FieldDocument: Codable, Equatable, Sendable {
     public var values: [String: JSONValue]
     public var stamps: [String: Date]
 
-    public init<T: Encodable>(_ value: T, previous: FieldDocument?, now: Date) throws {
+    /// Opcionais de `ShopSettings` e de `CompanyProfile` (um teste confere a lista).
+    public static let settingsClearableKeys: Set<String> = ["defaultFilamentID"]
+    public static let companyClearableKeys: Set<String> = ["logoImageID"]
+
+    public init<T: Encodable>(_ value: T, previous: FieldDocument?, now: Date, clearableKeys: Set<String> = []) throws {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys]
         let data = try enc.encode(value)
-        guard case .object(var fresh) = try JSONDecoder().decode(JSONValue.self, from: data) else {
+        guard case .object(var fresh) = try JSONValue(jsonData: data) else {
             throw EncodingError.invalidValue(value, .init(codingPath: [], debugDescription: "FieldDocument exige um objeto JSON"))
         }
-        // Opcional que sumiu (nil não é codificado): vira tombstone `.null`.
+        // Opcional limpo (nil não é codificado): tombstone `.null`. Outras chaves ausentes
+        // de `previous` são preservadas abaixo, sem alteração.
+        var kept: [String: (JSONValue, Date)] = [:]
         if let previous {
-            for k in previous.values.keys where fresh[k] == nil { fresh[k] = .null }
+            for (k, v) in previous.values where fresh[k] == nil {
+                if clearableKeys.contains(k) { fresh[k] = .null }
+                else if let s = previous.stamps[k] { kept[k] = (v, s) }
+            }
         }
         var st: [String: Date] = [:]
         for (k, v) in fresh {
             if let previous, let old = previous.values[k], old == v, let s = previous.stamps[k] { st[k] = s }
             else { st[k] = now }
         }
+        for (k, (v, s)) in kept { fresh[k] = v; st[k] = s }
         values = fresh
         stamps = st
     }

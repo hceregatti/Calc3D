@@ -118,8 +118,97 @@ private func company() -> CompanyProfile {
     @Test func clearedOptionalFieldPropagates() throws {
         let base = try FieldDocument(company(), previous: nil, now: t(100))
         var cleared = company(); cleared.logoImageID = nil
-        let dc = try FieldDocument(cleared, previous: base, now: t(200))
+        let dc = try FieldDocument(cleared, previous: base, now: t(200), clearableKeys: FieldDocument.companyClearableKeys)
         let merged = FieldDocument.merge(base, dc)
         #expect(try merged.decode(CompanyProfile.self).logoImageID == nil)
+    }
+
+    private func clear(_ base: FieldDocument, at: Double) throws -> FieldDocument {
+        var c = company(); c.logoImageID = nil
+        return try FieldDocument(c, previous: base, now: t(at), clearableKeys: FieldDocument.companyClearableKeys)
+    }
+    private func setLogo(_ base: FieldDocument, at: Double) throws -> FieldDocument {
+        var c = company(); c.logoImageID = UUID(uuidString: "AAAAAAAA-2222-3333-4444-555555555555")
+        return try FieldDocument(c, previous: base, now: t(at), clearableKeys: FieldDocument.companyClearableKeys)
+    }
+    private func logo(_ d: FieldDocument) throws -> UUID? { try d.decode(CompanyProfile.self).logoImageID }
+
+    @Test func staleValueVsNewerClearBothOrders() throws {
+        let base = try FieldDocument(company(), previous: nil, now: t(100))
+        let cleared = try clear(base, at: 300)
+        #expect(try logo(FieldDocument.merge(base, cleared)) == nil)
+        #expect(try logo(FieldDocument.merge(cleared, base)) == nil)
+    }
+
+    @Test func newerSetVsOlderClear() throws {
+        let base = try FieldDocument(company(), previous: nil, now: t(100))
+        let cleared = try clear(base, at: 200)
+        let set = try setLogo(base, at: 300)
+        #expect(try logo(FieldDocument.merge(cleared, set)) != nil)
+        #expect(try logo(FieldDocument.merge(set, cleared)) != nil)
+    }
+
+    @Test func setClearSetAgain() throws {
+        let base = try FieldDocument(company(), previous: nil, now: t(100))
+        let cleared = try clear(base, at: 200)
+        let again = try setLogo(cleared, at: 300)
+        #expect(again.stamps["logoImageID"] == t(300))
+        #expect(try logo(FieldDocument.merge(base, FieldDocument.merge(cleared, again))) == logo(again))
+    }
+
+    @Test func clearOnOneDeviceAndEditOfAnotherFieldOnTheOther() throws {
+        let base = try FieldDocument(company(), previous: nil, now: t(100))
+        let cleared = try clear(base, at: 200)
+        var e = company(); e.phone = "7777"
+        let edited = try FieldDocument(e, previous: base, now: t(150), clearableKeys: FieldDocument.companyClearableKeys)
+        let m = try FieldDocument.merge(cleared, edited).decode(CompanyProfile.self)
+        #expect(m.logoImageID == nil)
+        #expect(m.phone == "7777")
+    }
+
+    @Test func unknownKeysAreKeptUntouched() throws {
+        var prev = try FieldDocument(company(), previous: nil, now: t(100))
+        prev.values["futureField"] = .string("x")
+        prev.stamps["futureField"] = t(50)
+        let next = try FieldDocument(company(), previous: prev, now: t(200), clearableKeys: FieldDocument.companyClearableKeys)
+        #expect(next.values["futureField"] == .string("x"))
+        #expect(next.stamps["futureField"] == t(50))
+        // Chave não listada em clearableKeys também não é tombstoned.
+        var c = company(); c.logoImageID = nil
+        let n2 = try FieldDocument(c, previous: prev, now: t(200))
+        #expect(n2.values["logoImageID"] == prev.values["logoImageID"])
+    }
+
+    @Test func zeroOneIntsAndRealBooleansRoundTrip() throws {
+        var c = company()
+        c.nextProposalNumber = 1
+        c.defaultValidityDays = 0
+        c.showProductPhotos = true
+        let doc = try FieldDocument(c, previous: nil, now: t(1))
+        #expect(doc.values["nextProposalNumber"] == .number(1))
+        #expect(doc.values["defaultValidityDays"] == .number(0))
+        #expect(doc.values["showProductPhotos"] == .bool(true))
+        let data = try JSONEncoder().encode(doc)
+        let back = try JSONDecoder().decode(FieldDocument.self, from: data)
+        #expect(back.values["nextProposalNumber"] == .number(1))
+        #expect(back.values["showProductPhotos"] == .bool(true))
+        #expect(try back.decode(CompanyProfile.self) == c)
+        c.showProductPhotos = false
+        let d2 = try FieldDocument(c, previous: nil, now: t(1))
+        #expect(d2.values["showProductPhotos"] == .bool(false))
+        #expect(try d2.decode(CompanyProfile.self) == c)
+    }
+
+    private func optionalKeys<T>(_ v: T) -> Set<String> {
+        Set(Mirror(reflecting: v).children.compactMap { child in
+            guard let label = child.label, Mirror(reflecting: child.value).displayStyle == .optional else { return nil }
+            return label
+        })
+    }
+
+    @Test func clearableKeysListEveryOptionalProperty() {
+        // Mirror enxerga o tipo Optional mesmo quando nil; o default do tipo tem opcionais nil.
+        #expect(optionalKeys(ShopSettings()) == FieldDocument.settingsClearableKeys)
+        #expect(optionalKeys(CompanyProfile()) == FieldDocument.companyClearableKeys)
     }
 }
