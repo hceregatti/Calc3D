@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import Calc3DShared
+@testable import Calc3DShared
 
 private struct Item: Codable, Equatable, Sendable { var name: String }
 private typealias Env = SyncEnvelope<Item>
@@ -20,6 +20,8 @@ private func env(_ name: String?, ageDays: Double = 0, id: UUID = UUID()) -> Env
 private func names(_ dir: URL) -> [String] {
     ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
 }
+
+private let notRoot = ConditionTrait.enabled(if: geteuid() != 0, "permissões POSIX não valem para root")
 
 @Suite struct SyncFolderTests {
     @Test func writeThenReadRoundTrips() throws {
@@ -56,7 +58,7 @@ private func names(_ dir: URL) -> [String] {
         #expect(FileManager.default.fileExists(atPath: bad.path))
     }
 
-    @Test func atomicWriteLeavesNoPartialFile() throws {
+    @Test(notRoot) func atomicWriteLeavesNoPartialFile() throws {
         let p = try tempParent()
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p.appendingPathComponent("Calc3D-Sync/parts").path)
@@ -116,10 +118,63 @@ private func names(_ dir: URL) -> [String] {
         // Placeholder de imagem: readImage não falha nem apaga.
         let id = UUID()
         try Data("x".utf8).write(to: f.root.appendingPathComponent("images/.\(id.uuidString).img.icloud"))
-        #expect(f.readImage(id) == nil)
+        #expect(f.readImage(id) == .notDownloaded)
+        #expect(f.imageIDs().skipped == [SkippedFile(url: f.root.appendingPathComponent("images/\(id.uuidString).img"), reason: .notDownloaded)])
+        #expect(f.imageIDs().ids.isEmpty)
     }
 
-    @Test func initThrowsWhenRootMissing() throws {
+    @Test func writesRefuseEvictedTargets() throws {
+        let p = try tempParent(); defer { try? FileManager.default.removeItem(at: p) }
+        let f = try SyncFolder(root: p)
+        let id = UUID()
+        let rec = f.root.appendingPathComponent("parts/.\(id.uuidString).json.icloud")
+        let img = f.root.appendingPathComponent("images/.\(id.uuidString).img.icloud")
+        let set = f.root.appendingPathComponent(".settings.json.icloud")
+        for u in [rec, img, set] { try Data("x".utf8).write(to: u) }
+        #expect(throws: SyncFolderError.targetNotDownloaded("\(id.uuidString).json")) { try f.write(env("n", id: id), kind: .parts) }
+        #expect(throws: SyncFolderError.targetNotDownloaded("\(id.uuidString).img")) { try f.writeImage(Data("i".utf8), id: id) }
+        let doc = try FieldDocument(Item(name: "x"), previous: nil, now: Date(timeIntervalSince1970: 1))
+        #expect(throws: SyncFolderError.targetNotDownloaded("settings.json")) { try f.writeFields(doc, name: "settings") }
+        #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("parts/\(id.uuidString).json").path))
+        #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("images/\(id.uuidString).img").path))
+        #expect(!FileManager.default.fileExists(atPath: f.root.appendingPathComponent("settings.json").path))
+    }
+
+    @Test func placeholderNameOnlyMatchesJSONAndImg() {
+        #expect(SyncFolder.icloudPlaceholderName(".a.json.icloud") == "a.json")
+        #expect(SyncFolder.icloudPlaceholderName(".a.img.icloud") == "a.img")
+        #expect(SyncFolder.icloudPlaceholderName(".a.pdf.icloud") == nil)
+    }
+
+    @Test func envelopeIDMustMatchFilename() throws {
+        let p = try tempParent(); defer { try? FileManager.default.removeItem(at: p) }
+        let f = try SyncFolder(root: p)
+        let e = env("x")
+        let wrong = f.root.appendingPathComponent("parts/\(UUID().uuidString).json")
+        try JSONEncoder().encode(e).write(to: wrong)
+        // arquivo em minúsculas com id correto é aceito
+        let ok = env("y")
+        try JSONEncoder().encode(ok).write(to: f.root.appendingPathComponent("parts/\(ok.id.uuidString.lowercased()).json"))
+        let r = f.readEnvelopes(.parts, as: Item.self)
+        #expect(r.items == [ok])
+        #expect(r.skipped == [SkippedFile(url: wrong, reason: .unreadable("id diferente do nome"))])
+    }
+
+    @Test func purgeRechecksInsideDeleteSoReplacedLiveRecordSurvives() throws {
+        let p = try tempParent(); defer { try? FileManager.default.removeItem(at: p) }
+        let f = try SyncFolder(root: p)
+        let id = UUID()
+        try f.write(env(nil, ageDays: 91, id: id), kind: .parts)
+        let r = f.purgeTombstones(olderThan: Date(timeIntervalSinceNow: -90 * 86400), kinds: [.parts]) { url in
+            // Outro aparelho ressuscita o registro entre a decisão e a exclusão.
+            try? JSONEncoder().encode(env("ressuscitado", id: id)).write(to: url)
+        }
+        #expect(r.deleted == 0)
+        let items = f.readEnvelopes(.parts, as: Item.self).items
+        #expect(items.count == 1 && items[0].payload?.name == "ressuscitado")
+    }
+
+    @Test(notRoot) func initThrowsWhenRootMissing() throws {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent("nope-\(UUID().uuidString)")
         #expect(throws: SyncFolderError.rootMissing(missing)) { try SyncFolder(root: missing) }
         let p = try tempParent()
@@ -132,12 +187,12 @@ private func names(_ dir: URL) -> [String] {
         let p = try tempParent(); defer { try? FileManager.default.removeItem(at: p) }
         let f = try SyncFolder(root: p)
         let id = UUID(), other = UUID()
-        #expect(f.readImage(id) == nil && f.imageIDs().isEmpty)
+        #expect(f.readImage(id) == .missing && f.imageIDs().ids.isEmpty)
         try f.writeImage(Data("one".utf8), id: id)
         try f.writeImage(Data("two".utf8), id: id)
         try f.writeImage(Data("x".utf8), id: other)
-        #expect(f.readImage(id) == Data("one".utf8))
-        #expect(f.imageIDs() == [id, other])
+        #expect(f.readImage(id) == .data(Data("one".utf8)))
+        #expect(f.imageIDs().ids == [id, other] && f.imageIDs().skipped.isEmpty)
     }
 
     @Test func concurrentWritesToDifferentRecordsAllSurvive() throws {

@@ -34,6 +34,17 @@ public enum SyncFolderError: Error, Equatable, Sendable {
     case invalidName(String)
     case notEnvelopeKind(SyncKind)
     case writeFailed(URL, String)
+    /// O destino existe só como placeholder do iCloud (ainda não baixado): gravar criaria uma
+    /// cópia paralela e perderia o conteúdo remoto. O download foi iniciado; tente depois.
+    case targetNotDownloaded(String)
+}
+
+/// Resultado de `readImage`: ausente, não baixada e ilegível nunca se confundem.
+public enum ImageReadResult: Equatable, Sendable {
+    case data(Data)
+    case missing
+    case notDownloaded
+    case unreadable(String)
 }
 
 /// Acesso seguro à pasta `Calc3D-Sync/` dentro da pasta compartilhada escolhida.
@@ -105,8 +116,12 @@ public final class SyncFolder: Sendable {
             case .failure(let reason): skipped.append(SkippedFile(url: url, reason: reason))
             case .success(nil): continue  // sumiu entre a listagem e a leitura
             case .success(let data?):
-                do { items.append(try JSONDecoder().decode(SyncEnvelope<P>.self, from: data)) }
-                catch { skipped.append(SkippedFile(url: url, reason: .corrupt)) }
+                do {
+                    let e = try JSONDecoder().decode(SyncEnvelope<P>.self, from: data)
+                    if UUID(uuidString: url.deletingPathExtension().lastPathComponent) != e.id {
+                        skipped.append(SkippedFile(url: url, reason: .unreadable("id diferente do nome")))
+                    } else { items.append(e) }
+                } catch { skipped.append(SkippedFile(url: url, reason: .corrupt)) }
             }
         }
         return (items, skipped)
@@ -149,21 +164,29 @@ public final class SyncFolder: Sendable {
         directory(.images).appendingPathComponent("\(id.uuidString).img")
     }
 
-    public func readImage(_ id: UUID) -> Data? {
-        if case .success(let data) = readData(imageURL(id)) { return data }
-        return nil
+    public func readImage(_ id: UUID) -> ImageReadResult {
+        switch readData(imageURL(id)) {
+        case .success(let d?): return .data(d)
+        case .success(nil): return .missing
+        case .failure(.notDownloaded): return .notDownloaded
+        case .failure(.corrupt): return .unreadable("corrompido")
+        case .failure(.unreadable(let m)): return .unreadable(m)
+        }
     }
 
+    /// Falha com `targetNotDownloaded` se a imagem existe só como placeholder do iCloud.
     public func writeImage(_ data: Data, id: UUID) throws {
         let url = imageURL(id)
         if FileManager.default.fileExists(atPath: url.path) { return }
         try atomicWrite(data, to: url)
     }
 
-    public func imageIDs() -> Set<UUID> {
-        Set(listFiles(.images, ext: "img").files.compactMap {
-            UUID(uuidString: $0.deletingPathExtension().lastPathComponent)
-        })
+    /// `ids`: imagens presentes. Placeholders não baixados vão em `skipped` (`.notDownloaded`,
+    /// com o nome real): quem chama nunca deve tratá-los como ausentes.
+    public func imageIDs() -> (ids: Set<UUID>, skipped: [SkippedFile]) {
+        let (files, skipped) = listFiles(.images, ext: "img")
+        let ids = Set(files.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) })
+        return (ids, skipped)
     }
 
     // MARK: - Lápides
@@ -175,6 +198,19 @@ public final class SyncFolder: Sendable {
     @discardableResult
     public func purgeTombstones(
         olderThan: Date, kinds: [SyncKind] = SyncKind.envelopeKinds
+    ) -> (deleted: Int, skipped: [SkippedFile]) {
+        purgeTombstones(olderThan: olderThan, kinds: kinds, beforeDelete: nil)
+    }
+
+    /// Lápide ainda elegível? Reavaliada dentro da seção coordenada de exclusão.
+    static func isPurgeable(_ data: Data, olderThan: Date) -> Bool {
+        guard let h = try? JSONDecoder().decode(Header.self, from: data) else { return false }
+        return h.stamp.deleted && h.stamp.updatedAt < olderThan
+    }
+
+    /// `beforeDelete` existe só para testes: roda entre a decisão e a exclusão coordenada.
+    func purgeTombstones(
+        olderThan: Date, kinds: [SyncKind], beforeDelete: ((URL) -> Void)?
     ) -> (deleted: Int, skipped: [SkippedFile]) {
         var deleted = 0
         var skipped: [SkippedFile] = []
@@ -190,14 +226,21 @@ public final class SyncFolder: Sendable {
                         skipped.append(SkippedFile(url: url, reason: .corrupt)); continue
                     }
                     guard h.stamp.deleted, h.stamp.updatedAt < olderThan else { continue }
+                    beforeDelete?(url)
+                    var removed = false
                     var failure: Error?
                     var coordError: NSError?
                     NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { u in
-                        do { try FileManager.default.removeItem(at: u) } catch { failure = error }
+                        do {
+                            // Reavalia com o conteúdo atual: o arquivo pode ter virado registro vivo.
+                            guard let now = try? Data(contentsOf: u), Self.isPurgeable(now, olderThan: olderThan) else { return }
+                            try FileManager.default.removeItem(at: u)
+                            removed = true
+                        } catch { failure = error }
                     }
                     if let e = failure ?? coordError {
                         skipped.append(SkippedFile(url: url, reason: .unreadable(e.localizedDescription)))
-                    } else { deleted += 1 }
+                    } else if removed { deleted += 1 }
                 }
             }
         }
@@ -210,7 +253,9 @@ public final class SyncFolder: Sendable {
     static func icloudPlaceholderName(_ filename: String) -> String? {
         let suffix = ".icloud"
         guard filename.hasPrefix("."), filename.hasSuffix(suffix), filename.count > suffix.count + 1 else { return nil }
-        return String(filename.dropFirst().dropLast(suffix.count))
+        let real = String(filename.dropFirst().dropLast(suffix.count))
+        guard real.hasSuffix(".json") || real.hasSuffix(".img") else { return nil }
+        return real
     }
 
     private func listFiles(_ kind: SyncKind, ext: String) -> (files: [URL], skipped: [SkippedFile]) {
@@ -274,6 +319,16 @@ public final class SyncFolder: Sendable {
     }
 
     private func atomicWrite(_ data: Data, to url: URL) throws {
+        let fm = FileManager.default
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        var evicted = fm.fileExists(atPath: placeholder.path) && !fm.fileExists(atPath: url.path)
+        if !evicted, let st = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus, st != .current {
+            evicted = true
+        }
+        if evicted {
+            try? fm.startDownloadingUbiquitousItem(at: url)
+            throw SyncFolderError.targetNotDownloaded(url.lastPathComponent)
+        }
         var failure: Error?
         var coordError: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { dest in
