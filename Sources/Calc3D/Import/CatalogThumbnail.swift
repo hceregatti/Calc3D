@@ -1,4 +1,5 @@
 import AppKit
+import Calc3DShared
 import QuickLookThumbnailing
 
 /// Imagem de pré-visualização de um modelo do catálogo.

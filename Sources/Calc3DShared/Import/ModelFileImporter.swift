@@ -1,56 +1,56 @@
 import Foundation
 
-struct ImportedFilament: Sendable, Equatable {
-    let type: String?
-    let colorHex: String?
-    let grams: Double
+public struct ImportedFilament: Sendable, Equatable {
+    public let type: String?
+    public let colorHex: String?
+    public let grams: Double
 }
 
 /// Estimativas de uma mesa gravadas pelo fatiador.
-struct ImportedPlate: Sendable, Identifiable {
-    let index: Int
-    let weightGrams: Double?
-    let durationSeconds: Double?
-    let filaments: [ImportedFilament]
-    var id: Int { index }
+public struct ImportedPlate: Sendable, Identifiable {
+    public let index: Int
+    public let weightGrams: Double?
+    public let durationSeconds: Double?
+    public let filaments: [ImportedFilament]
+    public var id: Int { index }
 }
 
 /// Impressora e perfil para os quais o projeto foi configurado no fatiador.
-struct ImportedPrinter: Sendable, Equatable {
-    var model: String?
-    var profile: String?
-    var nozzleDiameter: String?
-    var layerHeight: String?
-    var printProfile: String?
+public struct ImportedPrinter: Sendable, Equatable {
+    public var model: String?
+    public var profile: String?
+    public var nozzleDiameter: String?
+    public var layerHeight: String?
+    public var printProfile: String?
 
-    var isEmpty: Bool { [model, profile, nozzleDiameter, layerHeight, printProfile].allSatisfy { $0 == nil } }
+    public var isEmpty: Bool { [model, profile, nozzleDiameter, layerHeight, printProfile].allSatisfy { $0 == nil } }
 }
 
-struct ImportedModelData: Sendable {
-    let name: String
-    let weightGrams: Double?
-    let durationSeconds: Double?
+public struct ImportedModelData: Sendable {
+    public let name: String
+    public let weightGrams: Double?
+    public let durationSeconds: Double?
     /// Todas as mesas fatiadas do arquivo (vazio em STL ou 3MF sem fatiamento).
-    var plates: [ImportedPlate] = []
+    public var plates: [ImportedPlate] = []
     /// Peso estimado pelo volume da malha (só quando o arquivo não traz o peso do fatiador). Aproximação.
-    var estimatedWeight: WeightEstimate? = nil
+    public var estimatedWeight: WeightEstimate? = nil
     /// Impressora configurada no projeto (nil em STL ou quando o 3MF não traz as configurações).
-    var printer: ImportedPrinter? = nil
+    public var printer: ImportedPrinter? = nil
 
     /// Mesmos dados, usando só a mesa escolhida.
-    func selecting(_ plate: ImportedPlate) -> ImportedModelData {
+    public func selecting(_ plate: ImportedPlate) -> ImportedModelData {
         ImportedModelData(name: name, weightGrams: plate.weightGrams, durationSeconds: plate.durationSeconds, plates: plates,
                           estimatedWeight: estimatedWeight, printer: printer)
     }
 }
 
-enum ModelFileImportError: LocalizedError {
+public enum ModelFileImportError: LocalizedError {
     case unsupportedFormat
     case invalidSTL
     case invalid3MF
     case metadataTooLarge
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .unsupportedFormat:
             "Escolha um arquivo STL ou 3MF."
@@ -65,11 +65,11 @@ enum ModelFileImportError: LocalizedError {
 }
 
 /// Reads a model name and explicit slicing estimates without estimating from mesh geometry.
-enum ModelFileImporter {
+public enum ModelFileImporter {
     private static let maxArchiveListingBytes = 2 * 1024 * 1024
     private static let maxSliceInfoBytes = 1024 * 1024
 
-    static func importFile(at url: URL) throws -> ImportedModelData {
+    public static func importFile(at url: URL) throws -> ImportedModelData {
         let name = url.deletingPathExtension().lastPathComponent
         switch url.pathExtension.lowercased() {
         case "stl":
@@ -126,7 +126,7 @@ enum ModelFileImporter {
         return data
     }
 
-    static func archiveEntries(at url: URL) throws -> [String] {
+    public static func archiveEntries(at url: URL) throws -> [String] {
         let listing = try runUnzip(["-Z1", url.path], maxBytes: maxArchiveListingBytes)
         guard let paths = String(data: listing, encoding: .utf8) else { throw ModelFileImportError.invalid3MF }
         return paths.split(whereSeparator: \.isNewline).map(String.init)
@@ -170,7 +170,7 @@ enum ModelFileImporter {
         return ImportedModelData(name: name, weightGrams: plate.weightGrams, durationSeconds: plate.durationSeconds, plates: plates)
     }
 
-    static func runUnzip(_ arguments: [String], maxBytes: Int) throws -> Data {
+    public static func runUnzip(_ arguments: [String], maxBytes: Int) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
         process.arguments = arguments
