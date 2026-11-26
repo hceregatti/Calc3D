@@ -1092,6 +1092,164 @@ private func skippedMessages(_ r: SyncReport) -> [String] {
         #expect(phone.data.parts.isEmpty)
     }
 
+    // MARK: - Fix round 2: baseline após primeira sincronização de campos pulada
+
+    /// Mac publica (laborRate 40, powerWatts 200, company.phone "mac"); o iPhone sincroniza pela
+    /// primeira vez com settings.json e company.json como placeholders. Relógios por aparelho.
+    private func skippedFirstFieldsSync(
+        _ w: World, phoneData: LocalData = LocalData()
+    ) throws -> (mac: Device, phone: Device, restore: () throws -> Void) {
+        let macClock = TestClock(start: 800_000_000)
+        let phoneClock = TestClock(start: 800_000_500)
+        var data = sample()
+        data.settings.laborRate = 40
+        data.company.phone = "mac"
+        var mac = try w.device("mac", data: data, clock: { macClock.now() })
+        try mac.sync()
+        let fm = FileManager.default
+        let names = ["settings.json", "company.json"]
+        for n in names {
+            try fm.moveItem(at: w.syncRoot.appendingPathComponent(n), to: w.syncRoot.appendingPathComponent(".\(n).icloud"))
+        }
+        var phone = try w.device("iphone", data: phoneData, clock: { phoneClock.now() })
+        let r = try phone.sync()
+        #expect(skippedMessages(r).contains { $0.contains("settings.json") })
+        #expect(phone.meta.settingsDocument == nil && phone.meta.companyDocument == nil)
+        #expect(phone.meta.settingsBaseline != nil && phone.meta.companyBaseline != nil)
+        let root = w.syncRoot
+        return (mac, phone, {
+            for n in names {
+                try fm.moveItem(at: root.appendingPathComponent(".\(n).icloud"), to: root.appendingPathComponent(n))
+            }
+        })
+    }
+
+    @Test func editAfterSkippedFirstSyncWins() throws {
+        let w = try World(); defer { w.cleanup() }
+        var (mac, phone, restore) = try skippedFirstFieldsSync(w)
+        phone.data.settings.laborRate = 55
+        phone.data.company.phone = "iphone"
+        try restore()
+        try phone.sync()
+        try mac.sync()
+        for d in [mac, phone] {
+            #expect(d.data.settings.laborRate == 55)
+            #expect(d.data.company.phone == "iphone")
+            #expect(d.data.settings.powerWatts == 200)        // campo do Mac não tocado
+            #expect(d.data.company.companyName == "Oficina")
+        }
+    }
+
+    @Test func untouchedFieldsAfterSkippedFirstSyncLetRemoteWin() throws {
+        let w = try World(); defer { w.cleanup() }
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        local.company.companyName = "Outra"
+        var (mac, phone, restore) = try skippedFirstFieldsSync(w, phoneData: local)
+        try restore()
+        try phone.sync()
+        try mac.sync()
+        for d in [mac, phone] {
+            #expect(d.data.settings.powerWatts == 200)
+            #expect(d.data.company.companyName == "Oficina")
+            #expect(d.data.settings.laborRate == 40)
+        }
+    }
+
+    @Test func baselineIsClearedAfterRealMerge() throws {
+        let w = try World(); defer { w.cleanup() }
+        var (_, phone, restore) = try skippedFirstFieldsSync(w)
+        try restore()
+        try phone.sync()
+        #expect(phone.meta.settingsBaseline == nil && phone.meta.companyBaseline == nil)
+        #expect(phone.meta.settingsDocument != nil && phone.meta.companyDocument != nil)
+    }
+
+    @Test func secondSkipKeepsOriginalBaseline() throws {
+        let w = try World(); defer { w.cleanup() }
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        var (mac, phone, restore) = try skippedFirstFieldsSync(w, phoneData: local)
+        let baseline = phone.meta.settingsBaseline
+        phone.data.settings.laborRate = 55
+        phone.data.company.phone = "iphone"
+        try phone.sync()  // ainda placeholder
+        #expect(phone.meta.settingsBaseline == baseline)
+        try restore()
+        try phone.sync(); try mac.sync()
+        for d in [mac, phone] {
+            #expect(d.data.settings.laborRate == 55)       // edição depois do primeiro pulo
+            #expect(d.data.company.phone == "iphone")
+            #expect(d.data.settings.powerWatts == 200)     // valor do baseline: o remoto vence
+        }
+    }
+
+    @Test func backupContainsLosingLocalValuesWhenRemoteWins() throws {
+        let w = try World(); defer { w.cleanup() }
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        local.company.companyName = "Outra"
+        var (_, phone, restore) = try skippedFirstFieldsSync(w, phoneData: local)
+        try restore()
+        let r = try phone.sync()
+        let urls = r.warnings.compactMap { if case .firstMergeBackup(let u) = $0 { u } else { nil } }
+        #expect(urls.count == 1)
+        let url = try #require(urls.first)
+        #expect(url.lastPathComponent.hasSuffix("-fields.json"))
+        let backup = try JSONDecoder().decode(LocalData.self, from: Data(contentsOf: url))
+        #expect(backup.settings.powerWatts == 333 && backup.company.companyName == "Outra")
+        #expect(phone.data.settings.powerWatts == 200)
+        // Sem perda de valor local, sem backup extra.
+        #expect(!(try phone.sync()).warnings.contains { if case .firstMergeBackup = $0 { true } else { false } })
+    }
+
+    @Test func backupFailureAbortsFieldsMerge() throws {
+        let w = try World(); defer { w.cleanup() }
+        var local = LocalData()
+        local.settings.powerWatts = 333
+        var (_, phone, restore) = try skippedFirstFieldsSync(w, phoneData: local)
+        try restore()
+        let folderBefore = w.snapshot()
+        let backups = phone.backup
+        let aside = backups.deletingLastPathComponent().appendingPathComponent("Backups-aside")
+        try FileManager.default.moveItem(at: backups, to: aside)
+        try Data("x".utf8).write(to: backups)  // diretório de backup inutilizável
+        let r = try phone.sync()
+        #expect(r.warnings.contains { if case .writeFailed(let s) = $0 { s.contains("backup") } else { false } })
+        #expect(phone.data.settings.powerWatts == 333)  // nada adotado
+        #expect(phone.meta.settingsDocument == nil && phone.meta.settingsBaseline != nil)
+        #expect(w.snapshot() == folderBefore)           // nada publicado
+        try FileManager.default.removeItem(at: backups)
+        try FileManager.default.moveItem(at: aside, to: backups)
+        let r2 = try phone.sync()
+        #expect(r2.warnings.contains { if case .firstMergeBackup = $0 { true } else { false } })
+        #expect(phone.data.settings.powerWatts == 200)
+    }
+
+    @Test func oldMetadataWithoutBaselineDecodes() throws {
+        let json = #"{"deviceID":"mac","lastSync":800000000,"records":{}}"#
+        let m = try JSONDecoder().decode(SyncMetadata.self, from: Data(json.utf8))
+        #expect(m.deviceID == "mac" && m.settingsBaseline == nil && m.companyBaseline == nil)
+        #expect(m.settingsDocument == nil && m.lastSync != nil)
+        var full = m
+        full.settingsBaseline = try FieldDocument(ShopSettings.defaults, previous: nil, now: .distantPast)
+        let back = try JSONDecoder().decode(SyncMetadata.self, from: JSONEncoder().encode(full))
+        #expect(back == full)
+    }
+
+    @Test(arguments: [(2, 2, false), (3, 3, true), (4, 2, false), (10, 5, false), (10, 6, true), (5, 5, true), (5, 4, false)])
+    func massDeletionThresholds(known: Int, deleted: Int, blocked: Bool) throws {
+        let w = try World(); defer { w.cleanup() }
+        var mac = try w.device("mac", data: LocalData(parts: (0..<known).map { part("P\($0)") }))
+        try mac.sync()
+        mac.data.parts.removeFirst(deleted)
+        let r = try mac.sync()
+        #expect(r.warnings.contains(.massDeletionSuspected(kind: "parts", count: deleted)) == blocked)
+        let tombs = try w.folder().readEnvelopes(.parts, as: QuoteRecord.self).items.filter(\.stamp.deleted).count
+        #expect(tombs == (blocked ? 0 : deleted))
+        #expect(mac.data.parts.count == (blocked ? known : known - deleted))
+    }
+
     @Test(arguments: [1, 2, 3, 4, 5, 6] as [UInt64])
     func randomisedTwoDeviceConvergence(seed: UInt64) throws {
         let w = try World(); defer { w.cleanup() }

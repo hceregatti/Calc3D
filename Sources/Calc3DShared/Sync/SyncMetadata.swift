@@ -60,20 +60,30 @@ public struct SyncMetadata: Codable, Equatable, Sendable {
     /// Últimos `FieldDocument` de parâmetros/empresa (carimbos por campo deste aparelho).
     public var settingsDocument: FieldDocument?
     public var companyDocument: FieldDocument?
+    /// Foto do documento LOCAL (carimbos `distantPast`) tirada quando a primeira sincronização
+    /// daquele documento foi pulada (arquivo remoto não baixado/corrompido) sem histórico. Na
+    /// primeira mesclagem real, um campo diferente do baseline é edição feita depois do pulo e
+    /// concorre com carimbo novo; igual ao baseline segue a regra "sem histórico, o remoto vence".
+    /// Apagado depois da primeira mesclagem real. Ausente no JSON antigo ⇒ `nil`.
+    public var settingsBaseline: FieldDocument?
+    public var companyBaseline: FieldDocument?
 
     public init(
         deviceID: String = UUID().uuidString, lastSync: Date? = nil, records: [UUID: RecordMeta] = [:],
-        settingsDocument: FieldDocument? = nil, companyDocument: FieldDocument? = nil
+        settingsDocument: FieldDocument? = nil, companyDocument: FieldDocument? = nil,
+        settingsBaseline: FieldDocument? = nil, companyBaseline: FieldDocument? = nil
     ) {
         self.deviceID = deviceID
         self.lastSync = lastSync
         self.records = records
         self.settingsDocument = settingsDocument
         self.companyDocument = companyDocument
+        self.settingsBaseline = settingsBaseline
+        self.companyBaseline = companyBaseline
     }
 
     private enum CodingKeys: String, CodingKey {
-        case deviceID, lastSync, records, settingsDocument, companyDocument
+        case deviceID, lastSync, records, settingsDocument, companyDocument, settingsBaseline, companyBaseline
     }
 
     /// `records` vira um objeto `{ "<UUID>": RecordMeta }` (o padrão do Codable para chave
@@ -88,6 +98,8 @@ public struct SyncMetadata: Codable, Equatable, Sendable {
         records = recs
         settingsDocument = try c.decodeIfPresent(FieldDocument.self, forKey: .settingsDocument)
         companyDocument = try c.decodeIfPresent(FieldDocument.self, forKey: .companyDocument)
+        settingsBaseline = try c.decodeIfPresent(FieldDocument.self, forKey: .settingsBaseline)
+        companyBaseline = try c.decodeIfPresent(FieldDocument.self, forKey: .companyBaseline)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -97,6 +109,8 @@ public struct SyncMetadata: Codable, Equatable, Sendable {
         try c.encode(Dictionary(uniqueKeysWithValues: records.map { ($0.key.uuidString, $0.value) }), forKey: .records)
         try c.encodeIfPresent(settingsDocument, forKey: .settingsDocument)
         try c.encodeIfPresent(companyDocument, forKey: .companyDocument)
+        try c.encodeIfPresent(settingsBaseline, forKey: .settingsBaseline)
+        try c.encodeIfPresent(companyBaseline, forKey: .companyBaseline)
     }
 }
 
@@ -131,13 +145,17 @@ public enum SyncWarning: Hashable, Sendable {
     case possibleStockDivergence(UUID)
     /// Backup local gravado antes da primeira sincronização.
     case firstSyncBackup(URL)
+    /// Backup local (`backup-<data>-fields.json`) gravado antes de a primeira mesclagem de
+    /// parâmetros/empresa descartar valores locais em favor do remoto.
+    case firstMergeBackup(URL)
     /// Falha ao gravar na pasta; tenta de novo na próxima sincronização.
     case writeFailed(String)
     /// Cópias de conflito descartadas por colisão de id (não deveria acontecer).
     case droppedConflictCopies(Int)
     /// Muitos registros de um tipo sumiram dos dados locais de uma vez (ex.: a store não
-    /// carregou). Nenhuma lápide foi criada; os registros voltaram da pasta. Se o usuário
-    /// confirmar que quer excluir, sincronize de novo com `allowMassDeletion: true`.
+    /// carregou). Nenhuma lápide foi criada; os registros voltaram da pasta em `report.data`.
+    /// Para confirmar a exclusão: descarte este relatório e sincronize de novo com os mesmos dados
+    /// locais e os mesmos metadados anteriores, com `allowMassDeletion: true`.
     case massDeletionSuspected(kind: String, count: Int)
 
     /// Texto para mostrar ao usuário.
@@ -146,6 +164,7 @@ public enum SyncWarning: Hashable, Sendable {
         case .skippedFile(let s): "Arquivo ignorado na pasta de sincronização: \(s)"
         case .possibleStockDivergence: "O mesmo orçamento foi aprovado em dois aparelhos; confira o estoque dos filamentos."
         case .firstSyncBackup(let u): "Backup dos dados locais gravado em \(u.path)"
+        case .firstMergeBackup(let u): "Valores locais substituídos pelos da pasta; backup em \(u.path)"
         case .writeFailed(let s): "Não foi possível gravar na pasta de sincronização: \(s)"
         case .droppedConflictCopies(let n): "\(n) cópia(s) de conflito não puderam ser criadas."
         case .massDeletionSuspected(let kind, let count):
@@ -158,6 +177,10 @@ public enum SyncWarning: Hashable, Sendable {
 /// `metadata`; se descartar o relatório (dados mudaram durante a sincronização), sincronize de
 /// novo com os metadados ANTERIORES e os dados atuais, nunca com `metadata` deste relatório e
 /// dados que não incluam `data` (registros adotados virariam exclusões).
+///
+/// Com `massDeletionSuspected` nos avisos, `data` traz de volta os registros barrados. Para
+/// confirmar a exclusão, não grave este relatório: chame `sync` de novo com os mesmos dados
+/// locais de antes e os mesmos metadados anteriores, com `allowMassDeletion: true`.
 public struct SyncReport: Sendable {
     /// Dados locais após a mesclagem: o chamador grava nas stores.
     public var data: LocalData
