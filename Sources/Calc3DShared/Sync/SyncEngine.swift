@@ -51,11 +51,19 @@ import Foundation
 /// - Lápides com mais de `tombstoneRetention` são removidas da pasta e do metadado.
 /// - Exclusão em massa: se num tipo as novas lápides forem >= 5 e mais da metade dos registros
 ///   conhecidos, ou todos quando há >= 3 conhecidos, nenhuma é criada (aviso
-///   `massDeletionSuspected`; os registros voltam da pasta). Depois de o usuário confirmar,
-///   chame com `allowMassDeletion: true`.
+///   `massDeletionSuspected`; os registros voltam da pasta em `report.data`). Fluxo de
+///   confirmação: NÃO grave esse relatório (gravá-lo restaura os registros e encerra o pedido);
+///   pergunte ao usuário e, se confirmar, chame `sync` de novo com os MESMOS dados locais de
+///   antes (sem os registros) e os MESMOS metadados anteriores, com `allowMassDeletion: true`.
+///   Se não confirmar, grave o primeiro relatório normalmente (os registros voltam).
 /// - Parâmetros/empresa sem histórico neste aparelho (`previous == nil`): o remoto vence os campos
-///   em conflito; campos só locais e iguais ao remoto ficam. Se o arquivo remoto foi pulado, nada
-///   é gravado e o histórico continua vazio.
+///   em conflito; campos só locais e iguais ao remoto ficam. Se algum valor local real for
+///   descartado, antes grava `backup-<data>-fields.json` (aviso `firstMergeBackup`; reaproveita o
+///   backup da primeira vez se foi gravado nesta mesma chamada); se o backup falhar, aquela
+///   mesclagem é abortada com aviso. Se o arquivo remoto foi pulado, nada é gravado, o histórico
+///   continua vazio e uma foto do documento local vira o baseline (`settingsBaseline`/
+///   `companyBaseline`, só no primeiro pulo): na primeira mesclagem real, campos diferentes do
+///   baseline são edições feitas depois do pulo e concorrem com carimbo `now`.
 /// - Antes da primeira sincronização (`lastSync == nil`) grava `backup-<data>.json` com os
 ///   dados locais; se falhar, lança `SyncEngineError.backupFailed` sem tocar na pasta.
 public final class SyncEngine: Sendable {
@@ -85,8 +93,11 @@ public final class SyncEngine: Sendable {
     ) throws -> SyncReport {
         let now = clock()
         var warnings = Warnings()
+        var fieldsBackup = FieldsBackup(local: local, directory: backupDirectory, url: nil)
         if metadata.lastSync == nil {
-            warnings.add(.firstSyncBackup(try writeBackup(local, to: backupDirectory, now: now)))
+            let url = try writeBackup(local, to: backupDirectory, now: now)
+            warnings.add(.firstSyncBackup(url))
+            fieldsBackup.url = url  // já contém os valores locais: reaproveitado
         }
 
         var meta = metadata
@@ -98,12 +109,14 @@ public final class SyncEngine: Sendable {
         data.filaments = syncRecords(.filaments, local.filaments, meta: &meta, now: now, allowMassDeletion: allowMassDeletion,
                                      warnings: &warnings, makeCopy: Self.copyFilament, check: nil)
 
-        (data.settings, meta.settingsDocument) = syncFields(
+        (data.settings, meta.settingsDocument, meta.settingsBaseline) = syncFields(
             "settings", local: local.settings, defaults: ShopSettings.defaults, previous: metadata.settingsDocument,
-            clearable: FieldDocument.settingsClearableKeys, now: now, warnings: &warnings)
-        (data.company, meta.companyDocument) = syncFields(
+            baseline: metadata.settingsBaseline, clearable: FieldDocument.settingsClearableKeys, now: now,
+            backup: &fieldsBackup, warnings: &warnings)
+        (data.company, meta.companyDocument, meta.companyBaseline) = syncFields(
             "company", local: local.company, defaults: CompanyProfile.defaults, previous: metadata.companyDocument,
-            clearable: FieldDocument.companyClearableKeys, now: now, warnings: &warnings)
+            baseline: metadata.companyBaseline, clearable: FieldDocument.companyClearableKeys, now: now,
+            backup: &fieldsBackup, warnings: &warnings)
 
         let downloaded = syncImages(warnings: &warnings)
 
@@ -347,14 +360,38 @@ public final class SyncEngine: Sendable {
 
     // MARK: - Parâmetros e empresa (campo a campo)
 
+    /// Backup dos dados locais antes de descartar valores locais na primeira mesclagem de campos.
+    private struct FieldsBackup {
+        let local: LocalData
+        let directory: URL
+        /// Backup já gravado nesta sincronização (o da primeira vez é reaproveitado).
+        var url: URL?
+    }
+
+    private func ensureFieldsBackup(_ b: inout FieldsBackup, now: Date, warnings: inout Warnings) -> Bool {
+        if b.url != nil { return true }
+        do {
+            let url = try writeBackup(b.local, to: b.directory, now: now, suffix: "-fields")
+            b.url = url
+            warnings.add(.firstMergeBackup(url))
+            return true
+        } catch {
+            warnings.add(.writeFailed("backup antes da mesclagem de campos: \(error)"))
+            return false
+        }
+    }
+
+    /// Devolve (valor local, histórico `previous` a guardar, baseline a guardar).
     private func syncFields<T: Codable & Equatable>(
-        _ name: String, local: T, defaults: T, previous: FieldDocument?, clearable: Set<String>,
-        now: Date, warnings: inout Warnings
-    ) -> (T, FieldDocument?) {
+        _ name: String, local: T, defaults: T, previous: FieldDocument?, baseline: FieldDocument?,
+        clearable: Set<String>, now: Date, backup: inout FieldsBackup, warnings: inout Warnings
+    ) -> (T, FieldDocument?, FieldDocument?) {
         guard var localDoc = try? FieldDocument(local, previous: previous, now: now, clearableKeys: clearable) else {
             warnings.add(.writeFailed("\(name).json: não foi possível codificar"))
-            return (local, previous)
+            return (local, previous, baseline)
         }
+        /// Campos editados depois de uma primeira sincronização pulada (diferentes do baseline).
+        var edited = Set<String>()
         if let previous {
             // Campo editado cuja versão anterior tem carimbo no futuro: a edição ainda vence.
             for (key, stamp) in localDoc.stamps {
@@ -362,29 +399,55 @@ public final class SyncEngine: Sendable {
                     localDoc.stamps[key] = old.addingTimeInterval(0.001)
                 }
             }
-        } else if let defaultDoc = try? FieldDocument(defaults, previous: nil, now: now, clearableKeys: clearable) {
-            // Primeira vez: valor padrão nunca vence um valor real de outro aparelho.
-            for (key, value) in localDoc.values where defaultDoc.values[key] == value {
-                localDoc.stamps[key] = .distantPast
+        } else {
+            if let defaultDoc = try? FieldDocument(defaults, previous: nil, now: now, clearableKeys: clearable) {
+                // Primeira vez: valor padrão nunca vence um valor real de outro aparelho.
+                for (key, value) in localDoc.values where defaultDoc.values[key] == value {
+                    localDoc.stamps[key] = .distantPast
+                }
+            }
+            if let baseline {
+                for (key, value) in localDoc.values where baseline.values[key] != value {
+                    edited.insert(key)
+                    localDoc.stamps[key] = now
+                }
+                // Opcional limpo depois do pulo: a limpeza também é edição.
+                for (key, value) in baseline.values
+                where clearable.contains(key) && localDoc.values[key] == nil && value != .null {
+                    edited.insert(key)
+                    localDoc.values[key] = .null
+                    localDoc.stamps[key] = now
+                }
             }
         }
 
         let (remoteDoc, skipped) = folder.readFields(name)
         if let skipped {
             // Não grava por cima e não guarda `localDoc` como histórico: sem ter visto o remoto,
-            // os carimbos locais da primeira vez venceriam valores mais novos depois.
+            // os carimbos locais da primeira vez venceriam valores mais novos depois. Sem
+            // histórico, guarda (só uma vez) a foto do local para reconhecer edições futuras.
             warnings.add(skipWarning(skipped))
-            return (local, previous)
+            var newBaseline = baseline
+            if previous == nil, baseline == nil {
+                newBaseline = try? FieldDocument(local, previous: nil, now: .distantPast, clearableKeys: clearable)
+            }
+            return (local, previous, newBaseline)
         }
+        var discardsLocal = false
         if previous == nil, let remoteDoc {
             // Sem histórico neste aparelho (primeira vez ou metadados perdidos), o remoto vence
-            // os campos em conflito; os valores locais perdidos estão no backup da primeira vez.
+            // os campos em conflito, exceto edições feitas depois de um pulo (`edited`, carimbo
+            // `now`, concorrem normalmente). Valores locais descartados vão para o backup.
             for (key, value) in localDoc.values {
                 guard let remoteValue = remoteDoc.values[key] else { continue }  // só local: mantém
                 let remoteStamp = remoteDoc.stamps[key] ?? .distantPast
                 if remoteValue == value {
                     localDoc.stamps[key] = remoteStamp  // igual: adota o carimbo (nada a regravar)
+                } else if edited.contains(key) {
+                    continue
                 } else if remoteStamp > .distantPast {
+                    // Só conta como perda um valor local real (padrões já têm `distantPast`).
+                    if (localDoc.stamps[key] ?? .distantPast) > .distantPast { discardsLocal = true }
                     localDoc.stamps[key] = .distantPast  // abaixo de qualquer carimbo remoto real
                 }
                 // Remoto com `distantPast` = padrão nunca editado lá: o valor local real vence.
@@ -393,13 +456,16 @@ public final class SyncEngine: Sendable {
         let merged = remoteDoc.map { FieldDocument.merge(localDoc, $0) } ?? localDoc
         guard let value = try? merged.decode(T.self) else {
             warnings.add(.skippedFile("\(name).json (conteúdo incompatível)"))
-            return (local, previous)
+            return (local, previous, baseline)
+        }
+        if discardsLocal, !ensureFieldsBackup(&backup, now: now, warnings: &warnings) {
+            return (local, previous, baseline)  // sem backup não descarta nada; tenta de novo depois
         }
         if merged != remoteDoc {
             do { try folder.writeFields(merged, name: name) }
             catch { warnings.add(.writeFailed("\(name).json: \(error)")) }
         }
-        return (value, merged)
+        return (value, merged, nil)
     }
 
     // MARK: - Imagens
@@ -439,7 +505,7 @@ public final class SyncEngine: Sendable {
 
     // MARK: - Backup
 
-    private func writeBackup(_ local: LocalData, to dir: URL, now: Date) throws -> URL {
+    private func writeBackup(_ local: LocalData, to dir: URL, now: Date, suffix: String = "") throws -> URL {
         do {
             let fm = FileManager.default
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -449,10 +515,10 @@ public final class SyncEngine: Sendable {
             let iso = ISO8601DateFormatter()
             iso.formatOptions = [.withInternetDateTime]
             let stamp = iso.string(from: now).replacingOccurrences(of: ":", with: "-")
-            var url = dir.appendingPathComponent("backup-\(stamp).json")
+            var url = dir.appendingPathComponent("backup-\(stamp)\(suffix).json")
             var n = 2
             while fm.fileExists(atPath: url.path) {
-                url = dir.appendingPathComponent("backup-\(stamp)-\(n).json")
+                url = dir.appendingPathComponent("backup-\(stamp)\(suffix)-\(n).json")
                 n += 1
             }
             try bytes.write(to: url, options: .withoutOverwriting)
