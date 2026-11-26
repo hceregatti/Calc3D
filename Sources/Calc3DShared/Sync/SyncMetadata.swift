@@ -135,6 +135,10 @@ public enum SyncWarning: Hashable, Sendable {
     case writeFailed(String)
     /// Cópias de conflito descartadas por colisão de id (não deveria acontecer).
     case droppedConflictCopies(Int)
+    /// Muitos registros de um tipo sumiram dos dados locais de uma vez (ex.: a store não
+    /// carregou). Nenhuma lápide foi criada; os registros voltaram da pasta. Se o usuário
+    /// confirmar que quer excluir, sincronize de novo com `allowMassDeletion: true`.
+    case massDeletionSuspected(kind: String, count: Int)
 
     /// Texto para mostrar ao usuário.
     public var message: String {
@@ -144,10 +148,16 @@ public enum SyncWarning: Hashable, Sendable {
         case .firstSyncBackup(let u): "Backup dos dados locais gravado em \(u.path)"
         case .writeFailed(let s): "Não foi possível gravar na pasta de sincronização: \(s)"
         case .droppedConflictCopies(let n): "\(n) cópia(s) de conflito não puderam ser criadas."
+        case .massDeletionSuspected(let kind, let count):
+            "\(count) registro(s) de \(kind) sumiram de uma vez; a exclusão não foi sincronizada. Confirme para excluir."
         }
     }
 }
 
+/// Resultado de `SyncEngine.sync`. `data` e `metadata` são um par: grave `data` ANTES de
+/// `metadata`; se descartar o relatório (dados mudaram durante a sincronização), sincronize de
+/// novo com os metadados ANTERIORES e os dados atuais, nunca com `metadata` deste relatório e
+/// dados que não incluam `data` (registros adotados virariam exclusões).
 public struct SyncReport: Sendable {
     /// Dados locais após a mesclagem: o chamador grava nas stores.
     public var data: LocalData
