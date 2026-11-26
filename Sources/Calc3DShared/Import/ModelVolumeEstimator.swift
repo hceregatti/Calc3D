@@ -79,12 +79,12 @@ enum ModelVolumeEstimator {
     // MARK: 3MF
 
     /// Soma o volume de todos os itens da cesta (build) do 3MF, aplicando as transformações; nil se não achar malha.
-    static func metricsFor3MF(at url: URL, entries: [String]) -> (MeshMetrics, pieces: Int)? {
-        let modelPaths = entries.filter { $0.lowercased().hasSuffix(".model") }
+    static func metricsFor3MF(in archive: ZipArchive) -> (MeshMetrics, pieces: Int)? {
+        let modelPaths = archive.entryNames.filter { $0.lowercased().hasSuffix(".model") }
         guard let mainPath = modelPaths.first(where: { $0.caseInsensitiveCompare("3D/3dmodel.model") == .orderedSame }) else { return nil }
         var files: [String: ModelFile] = [:]
         for path in modelPaths {
-            guard let data = try? ModelFileImporter.runUnzip(["-p", url.path, path], maxBytes: maxModelBytes) else { continue }
+            guard let data = try? ModelFileImporter.entryData(in: archive, name: path, maxBytes: maxModelBytes) else { continue }
             let parser = ModelXMLParser()
             let xml = XMLParser(data: data)
             xml.delegate = parser
