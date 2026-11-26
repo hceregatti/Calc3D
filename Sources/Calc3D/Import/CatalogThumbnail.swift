@@ -18,10 +18,11 @@ enum CatalogThumbnail {
     /// Bytes da imagem embutida no 3MF (nil se não houver). Roda fora da thread principal.
     static func embeddedImageData(in url: URL) -> Data? {
         guard url.pathExtension.lowercased() == "3mf",
-              let entries = try? ModelFileImporter.archiveEntries(at: url) else { return nil }
+              let archive = try? ModelFileImporter.openArchive(at: url) else { return nil }
+        let entries = archive.entryNames
         for candidate in embeddedCandidates {
             guard let path = entries.first(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }),
-                  let data = try? ModelFileImporter.runUnzip(["-p", url.path, path], maxBytes: maxImageBytes),
+                  let data = try? ModelFileImporter.entryData(in: archive, name: path, maxBytes: maxImageBytes),
                   NSImage(data: data) != nil else { continue }
             return data
         }

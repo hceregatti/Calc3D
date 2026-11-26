@@ -66,7 +66,6 @@ public enum ModelFileImportError: LocalizedError {
 
 /// Reads a model name and explicit slicing estimates without estimating from mesh geometry.
 public enum ModelFileImporter {
-    private static let maxArchiveListingBytes = 2 * 1024 * 1024
     private static let maxSliceInfoBytes = 1024 * 1024
 
     public static func importFile(at url: URL) throws -> ImportedModelData {
@@ -108,17 +107,18 @@ public enum ModelFileImporter {
     }
 
     private static func import3MF(at url: URL, name: String) throws -> ImportedModelData {
-        var data = try readSliceInfo(at: url, name: name)
-        let entries = try? archiveEntries(at: url)
-        let settingsData = entries?.first { $0.caseInsensitiveCompare("Metadata/project_settings.config") == .orderedSame }
-            .flatMap { try? runUnzip(["-p", url.path, $0], maxBytes: 8 * 1024 * 1024) }
+        let archive = try openArchive(at: url)
+        var data = try readSliceInfo(in: archive, name: name)
+        let entries = archive.entryNames
+        let settingsData = entries.first { $0.caseInsensitiveCompare("Metadata/project_settings.config") == .orderedSame }
+            .flatMap { try? entryData(in: archive, name: $0, maxBytes: 8 * 1024 * 1024) }
         if let settingsData, let printer = ModelVolumeEstimator.printer(from: settingsData), !printer.isEmpty {
             data.printer = printer
         }
         let hasWeight = data.weightGrams != nil || data.plates.contains { $0.weightGrams != nil }
-        if !hasWeight, let entries {
+        if !hasWeight {
             let settings = settingsData.map(ModelVolumeEstimator.settings(from:)) ?? EstimationSettings()
-            if let (metrics, pieces) = ModelVolumeEstimator.metricsFor3MF(at: url, entries: entries),
+            if let (metrics, pieces) = ModelVolumeEstimator.metricsFor3MF(in: archive),
                let grams = ModelVolumeEstimator.estimateWeight(metrics: metrics, settings: settings) {
                 data.estimatedWeight = WeightEstimate(grams: grams, pieces: pieces)
             }
@@ -127,17 +127,23 @@ public enum ModelFileImporter {
     }
 
     public static func archiveEntries(at url: URL) throws -> [String] {
-        let listing = try runUnzip(["-Z1", url.path], maxBytes: maxArchiveListingBytes)
-        guard let paths = String(data: listing, encoding: .utf8) else { throw ModelFileImportError.invalid3MF }
-        return paths.split(whereSeparator: \.isNewline).map(String.init)
+        try openArchive(at: url).entryNames
     }
 
-    private static func readSliceInfo(at url: URL, name: String) throws -> ImportedModelData {
-        let listing = try runUnzip(["-Z1", url.path], maxBytes: maxArchiveListingBytes)
-        guard let paths = String(data: listing, encoding: .utf8) else {
-            throw ModelFileImportError.invalid3MF
-        }
-        let entries = paths.split(whereSeparator: \.isNewline).map(String.init)
+    /// Abre o ZIP; qualquer falha vira `invalid3MF`, como antes com o `unzip`.
+    public static func openArchive(at url: URL) throws -> ZipArchive {
+        do { return try ZipArchive(contentsOf: url) } catch { throw ModelFileImportError.invalid3MF }
+    }
+
+    /// Bytes de uma entrada, recusando as que declaram mais de `maxBytes` (`metadataTooLarge`).
+    public static func entryData(in archive: ZipArchive, name: String, maxBytes: Int) throws -> Data {
+        guard let size = archive.uncompressedSize(for: name) else { throw ModelFileImportError.invalid3MF }
+        guard size <= maxBytes else { throw ModelFileImportError.metadataTooLarge }
+        do { return try archive.data(for: name) } catch { throw ModelFileImportError.invalid3MF }
+    }
+
+    private static func readSliceInfo(in archive: ZipArchive, name: String) throws -> ImportedModelData {
+        let entries = archive.entryNames
         guard entries.contains(where: { $0.caseInsensitiveCompare("3D/3dmodel.model") == .orderedSame }) else {
             throw ModelFileImportError.invalid3MF
         }
@@ -147,7 +153,7 @@ public enum ModelFileImporter {
             return ImportedModelData(name: name, weightGrams: nil, durationSeconds: nil)
         }
 
-        let sliceInfo = try runUnzip(["-p", url.path, sliceInfoPath], maxBytes: maxSliceInfoBytes)
+        let sliceInfo = try entryData(in: archive, name: sliceInfoPath, maxBytes: maxSliceInfoBytes)
         let parser = SliceInfoParser()
         let xml = XMLParser(data: sliceInfo)
         xml.delegate = parser
@@ -168,33 +174,6 @@ public enum ModelFileImporter {
             return ImportedModelData(name: name, weightGrams: nil, durationSeconds: nil, plates: plates)
         }
         return ImportedModelData(name: name, weightGrams: plate.weightGrams, durationSeconds: plate.durationSeconds, plates: plates)
-    }
-
-    public static func runUnzip(_ arguments: [String], maxBytes: Int) throws -> Data {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = arguments
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-
-        var data = Data()
-        do {
-            while let chunk = try output.fileHandleForReading.read(upToCount: 64 * 1024), !chunk.isEmpty {
-                data.append(chunk)
-                guard data.count <= maxBytes else {
-                    process.terminate()
-                    throw ModelFileImportError.metadataTooLarge
-                }
-            }
-        } catch {
-            if process.isRunning { process.terminate() }
-            throw error
-        }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw ModelFileImportError.invalid3MF }
-        return data
     }
 }
 
