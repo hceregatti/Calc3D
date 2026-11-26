@@ -1,39 +1,39 @@
 import Foundation
 
 /// Dados da empresa e padrões usados para personalizar os orçamentos.
-struct CompanyProfile: Codable, Equatable, Sendable {
+public struct CompanyProfile: Codable, Equatable, Sendable {
     // Identidade
-    var logoImageID: UUID?
-    var companyName = ""
-    var document = ""
-    var responsibleName = ""
+    public var logoImageID: UUID?
+    public var companyName = ""
+    public var document = ""
+    public var responsibleName = ""
 
     // Contato
-    var phone = ""
-    var whatsapp = ""
-    var email = ""
-    var website = ""
-    var instagram = ""
-    var address = ""
+    public var phone = ""
+    public var whatsapp = ""
+    public var email = ""
+    public var website = ""
+    public var instagram = ""
+    public var address = ""
 
     // Aparência do PDF
-    var accentHex = "#1E6FD9"
-    var showProductPhotos = true
+    public var accentHex = "#1E6FD9"
+    public var showProductPhotos = true
 
     // Padrões para novos orçamentos
-    var nextProposalNumber = 1
-    var defaultValidityDays = 15
-    var defaultPaymentTerms = "Pix, cartão de crédito ou boleto. 50% de entrada e 50% na entrega."
-    var defaultDeliveryTime = "Até 7 dias úteis após a aprovação."
-    var defaultNotes = ""
-    var footerText = "Obrigado pela preferência!"
+    public var nextProposalNumber = 1
+    public var defaultValidityDays = 15
+    public var defaultPaymentTerms = "Pix, cartão de crédito ou boleto. 50% de entrada e 50% na entrega."
+    public var defaultDeliveryTime = "Até 7 dias úteis após a aprovação."
+    public var defaultNotes = ""
+    public var footerText = "Obrigado pela preferência!"
 
-    static let defaults = CompanyProfile()
+    public static let defaults = CompanyProfile()
 
-    init() {}
+    public init() {}
 
     /// Decodifica campo a campo para que novas propriedades não invalidem dados salvos.
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Self.defaults
         logoImageID = try c.decodeIfPresent(UUID.self, forKey: .logoImageID)

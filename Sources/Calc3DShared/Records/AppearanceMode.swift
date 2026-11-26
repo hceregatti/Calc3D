@@ -1,16 +1,16 @@
 import SwiftUI
 
 /// Aparência do app: acompanha o sistema ou força o modo claro/escuro.
-enum AppearanceMode: String, CaseIterable, Identifiable {
-    static let defaultsKey = "calc3d.appearance"
+public enum AppearanceMode: String, CaseIterable, Identifiable {
+    public static let defaultsKey = "calc3d.appearance"
 
     case system
     case light
     case dark
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
 
-    var title: String {
+    public var title: String {
         switch self {
         case .system: "Automático"
         case .light: "Claro"
@@ -18,7 +18,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         }
     }
 
-    var systemImage: String {
+    public var systemImage: String {
         switch self {
         case .system: "circle.lefthalf.filled"
         case .light: "sun.max.fill"
@@ -27,7 +27,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 
     /// nil deixa o sistema decidir.
-    var colorScheme: ColorScheme? {
+    public var colorScheme: ColorScheme? {
         switch self {
         case .system: nil
         case .light: .light

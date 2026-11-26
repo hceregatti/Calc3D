@@ -1,0 +1,78 @@
+{
+  "id" : "66666666-6666-6666-6666-666666666666",
+  "job" : {
+    "consumablesPerPlate" : 2,
+    "filamentID" : "11111111-1111-1111-1111-111111111111",
+    "marginPercent" : 40,
+    "name" : "Suporte de fone",
+    "partWeight" : 85,
+    "partsPerPlate" : 1,
+    "postProcessingMinutes" : 20,
+    "printHours" : 6,
+    "printMinutes" : 30,
+    "setupMinutes" : 15,
+    "wastePercent" : 5
+  },
+  "result" : {
+    "items" : [
+      {
+        "amount" : 10.709999999999999,
+        "category" : "filament"
+      },
+      {
+        "amount" : 1.02375,
+        "category" : "energy"
+      },
+      {
+        "amount" : 3.6400000000000006,
+        "category" : "depreciation"
+      },
+      {
+        "amount" : 1.7333333333333334,
+        "category" : "maintenance"
+      },
+      {
+        "amount" : 7.8,
+        "category" : "overhead"
+      },
+      {
+        "amount" : 2.767453703703704,
+        "category" : "failures"
+      },
+      {
+        "amount" : 17.5,
+        "category" : "labor"
+      },
+      {
+        "amount" : 5,
+        "category" : "supplies"
+      }
+    ],
+    "marginPercent" : 40,
+    "partsPerPlate" : 1,
+    "printHours" : 6.5,
+    "suggestedPrice" : 135.43634259259258
+  },
+  "savedAt" : 780000000,
+  "settings" : {
+    "currency" : "BRL",
+    "energyTariff" : 1.05,
+    "failureRatePercent" : 10,
+    "fixedCostsPerMonth" : 150,
+    "fixedFeePerSale" : 4,
+    "hoursPerMonth" : 125,
+    "hoursPerYear" : 1500,
+    "laborRate" : 30,
+    "lifetimeHours" : 5000,
+    "maintenancePerYear" : 400,
+    "marketplaceFeePercent" : 14,
+    "packagingPerPart" : 3,
+    "powerWatts" : 150,
+    "printerPrice" : 3500,
+    "resaleValue" : 700,
+    "spoolPrice" : 120,
+    "spoolWeight" : 1000,
+    "taxPercent" : 6,
+    "weightUnit" : "g"
+  }
+}

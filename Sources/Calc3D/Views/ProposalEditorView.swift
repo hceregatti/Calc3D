@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Editor de orçamento com itens independentes do cálculo de impressão.

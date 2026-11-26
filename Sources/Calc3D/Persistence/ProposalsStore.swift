@@ -1,3 +1,4 @@
+import Calc3DShared
 import Foundation
 
 /// Persiste propostas em JSON versionado no UserDefaults.

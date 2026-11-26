@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import Foundation
 
 /// Salva e carrega os parâmetros do usuário no UserDefaults, em JSON.
