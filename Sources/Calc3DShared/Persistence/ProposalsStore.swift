@@ -1,20 +1,23 @@
-import Calc3DShared
 import Foundation
 
-/// Persiste propostas em JSON versionado no UserDefaults.
-struct ProposalsStore {
-    private let defaults: UserDefaults
+/// Persiste propostas em JSON versionado (UserDefaults no Mac, arquivo no iPhone).
+public struct ProposalsStore: Sendable {
+    private let backend: StoreBackend
 
-    static let storageKey = "calc3d.proposals.v1"
+    public static let storageKey = "calc3d.proposals.v1"
     private static let currentVersion = 1
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    public init(defaults: UserDefaults = .standard) {
+        backend = .defaults(defaults)
     }
 
-    func load() -> [ProposalRecord] {
+    public init(fileURL: URL) {
+        backend = .file(fileURL)
+    }
+
+    public func load() -> [ProposalRecord] {
         guard
-            let data = defaults.data(forKey: Self.storageKey),
+            let data = backend.read(Self.storageKey),
             let payload = try? JSONDecoder().decode(Payload.self, from: data),
             payload.version == Self.currentVersion
         else {
@@ -23,10 +26,10 @@ struct ProposalsStore {
         return payload.records.sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    func save(_ proposals: [ProposalRecord]) {
+    public func save(_ proposals: [ProposalRecord]) {
         let payload = Payload(version: Self.currentVersion, records: proposals)
         guard let data = try? JSONEncoder().encode(payload) else { return }
-        defaults.set(data, forKey: Self.storageKey)
+        backend.write(data, key: Self.storageKey)
     }
 
     private struct Payload: Codable {
