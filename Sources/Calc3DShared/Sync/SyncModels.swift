@@ -18,8 +18,9 @@ public struct SyncStamp: Codable, Equatable, Sendable {
 public struct SyncEnvelope<P: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
     public var id: UUID
     public var stamp: SyncStamp
-    /// `true` para registros vindos de dados pré-sincronização (primeira sincronização).
-    /// Ausente no JSON ⇒ `false`.
+    /// `true` = "este dispositivo nunca publicou/mesclou este registro" (dados locais
+    /// pré-existentes na primeira sincronização). O motor usa `false` em toda edição local e em
+    /// todo registro publicado; `SyncMerge.merge` sempre devolve `false`. Ausente no JSON ⇒ `false`.
     public var legacy: Bool
     public var payload: P?
 
