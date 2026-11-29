@@ -5,10 +5,14 @@ import SwiftUI
 struct Calc3DApp: App {
     // O App é instanciado uma única vez; uma constante evita depender do macro
     // @State, cujo plugin só é distribuído com o Xcode completo.
-    private let model = CalculatorViewModel()
+    private let model: CalculatorViewModel
+    private let sync: MacSyncController
     private let updater = UpdateChecker()
 
     init() {
+        let model = CalculatorViewModel()
+        self.model = model
+        self.sync = MacSyncController(model: model)
         // Garante ícone no Dock e foco de teclado também quando executado via `swift run`.
         NSApplication.shared.setActivationPolicy(.regular)
     }
@@ -17,6 +21,7 @@ struct Calc3DApp: App {
         Window("Calc3D", id: "main") {
             ContentView()
                 .environment(model)
+                .environment(sync)
                 .environment(updater)
                 .task { await updater.check(manual: false) }
                 .frame(minWidth: 1040, minHeight: 640)
