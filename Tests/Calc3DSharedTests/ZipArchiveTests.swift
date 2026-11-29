@@ -5,7 +5,7 @@ import Calc3DShared
 
 struct ZipArchiveTests {
     private func fixture(_ name: String, _ ext: String) throws -> URL {
-        try #require(Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures"))
+        try #require(FixtureLoader.url(name, ext))
     }
 
     private func le<T: FixedWidthInteger>(_ v: T) -> Data {
@@ -268,6 +268,8 @@ struct ZipArchiveTests {
         #expect(data.plates.count == 1)
     }
 
+    #if os(macOS)
+    // Só no macOS: lê o código-fonte do repositório por #filePath, que não existe no simulador iOS.
     @Test func noProcessUsageInShared() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -282,4 +284,5 @@ struct ZipArchiveTests {
         }
         #expect(scanned > 0)
     }
+    #endif
 }

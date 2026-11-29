@@ -12,6 +12,8 @@ import Calc3DShared
         #expect(ThemeTokens.chart.count == 8)
     }
 
+    #if os(macOS)
+    // Só no macOS: lê web/src/design-system.css por #filePath, ausente no simulador iOS.
     /// Lê o primeiro bloco `:root` (modo claro) do CSS da web.
     private func lightWebTokens() throws -> [String: UInt32] {
         let url = URL(fileURLWithPath: #filePath)
@@ -49,4 +51,5 @@ import Calc3DShared
             #expect(web[name] == hex, "--\(name): web=\(web[name].map { String($0, radix: 16) } ?? "ausente") tokens=\(String(hex, radix: 16))")
         }
     }
+    #endif
 }
