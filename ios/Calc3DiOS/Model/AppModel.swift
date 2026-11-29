@@ -12,8 +12,12 @@ final class AppModel {
     private(set) var proposals: [ProposalRecord]
     private(set) var filaments: [Filament]
     /// Parâmetros fixos e perfil da empresa: edite e chame `saveSettings()` / `saveCompany()`.
-    var settings: ShopSettings
+    var settings: ShopSettings {
+        didSet { if settings != oldValue { calculator.settings = settings } }
+    }
     var company: CompanyProfile
+    /// Cálculo da aba "Calcular" (a peça em edição fica salva entre aberturas do app).
+    let calculator: PartCalculator
 
     var appearance: AppearanceMode {
         didSet { defaults.set(appearance.rawValue, forKey: AppearanceMode.defaultsKey) }
@@ -46,9 +50,13 @@ final class AppModel {
         parts = quotesStore.load()
         proposals = proposalsStore.load()
         filaments = filamentsStore.load()
-        settings = parametersStore.loadSettings()
+        let loadedSettings = parametersStore.loadSettings()
+        settings = loadedSettings
         company = parametersStore.loadCompany()
+        calculator = PartCalculator(job: parametersStore.loadJob(), settings: loadedSettings)
         appearance = AppearanceMode(rawValue: defaults.string(forKey: AppearanceMode.defaultsKey) ?? "") ?? .system
+        let store = parametersStore
+        calculator.onJobChange = { job in store.save(job) }
     }
 
     // MARK: - Peças
@@ -67,9 +75,21 @@ final class AppModel {
 
     // MARK: - Orçamentos
 
+    /// Grava o orçamento: atualiza a data e dá o próximo número sequencial na primeira vez.
     func saveProposal(_ proposal: ProposalRecord) {
+        var proposal = proposal
+        proposal.updatedAt = .now
+        if proposal.number == nil { proposal.number = takeNextProposalNumber() }
         upsert(proposal, in: &proposals)
+        proposals.sort { $0.updatedAt > $1.updatedAt }
         proposalsStore.save(proposals)
+    }
+
+    private func takeNextProposalNumber() -> Int {
+        let number = max(company.nextProposalNumber, 1)
+        company.nextProposalNumber = number + 1
+        saveCompany()
+        return number
     }
 
     func deleteProposal(_ proposal: ProposalRecord) {
@@ -78,11 +98,80 @@ final class AppModel {
         pruneImages()
     }
 
+    // MARK: - Calcular peça
+
+    /// Preço utilizável (finito e >= 0): só então a peça entra em orçamentos.
+    static func canAddToProposal(_ quote: QuoteRecord) -> Bool {
+        quote.result.suggestedPrice.map { $0.isFinite && $0 >= 0 } ?? false
+    }
+
+    func newJob() { calculator.load(.defaults) }
+
+    /// Salva a peça em cálculo no histórico (como o Mac: sempre uma peça nova).
+    @discardableResult
+    func saveCurrentPart() -> QuoteRecord {
+        let part = calculator.snapshot
+        savePart(part)
+        return part
+    }
+
+    func useFilament(_ filament: Filament?) {
+        calculator.job.filamentID = filament?.id
+        calculator.job.filamentName = filament?.displayName
+        calculator.job.filamentPricePerGram = filament?.pricePerGram
+    }
+
+    func filament(withID id: UUID?) -> Filament? {
+        id.flatMap { id in filaments.first { $0.id == id } }
+    }
+
+    func setPartPhoto(_ data: Data) {
+        guard let id = images.importImage(data: data, kind: .product) else { return }
+        calculator.job.imageID = id
+        pruneImages()
+    }
+
+    func removePartPhoto() {
+        calculator.job.imageID = nil
+        pruneImages()
+    }
+
+    /// Item de orçamento para uma peça calculada (mesmas regras do Mac).
+    func proposalItem(for quote: QuoteRecord) -> ProposalItem? {
+        guard Self.canAddToProposal(quote), let price = quote.result.suggestedPrice else { return nil }
+        let name = quote.job.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ProposalItem(
+            name: name.isEmpty ? "Peça sem nome" : name, unitPrice: price,
+            sourceQuoteID: parts.contains { $0.id == quote.id } ? quote.id : nil,
+            imageID: quote.job.imageID, filamentID: quote.job.filamentID, filamentName: quote.job.filamentName,
+            gramsPerUnit: FilamentUsage.gramsPerUnit(job: quote.job))
+    }
+
+    /// Adiciona a peça em cálculo a um orçamento novo (`proposalID` nil) ou existente, sem salvá-la
+    /// no histórico de peças. Devolve o orçamento gravado.
+    @discardableResult
+    func addCurrentCalculation(toProposal proposalID: UUID?) -> ProposalRecord? {
+        var proposal: ProposalRecord
+        if let proposalID {
+            guard let saved = proposals.first(where: { $0.id == proposalID }) else { return nil }
+            proposal = saved
+        } else {
+            proposal = ProposalRecord(defaultsFrom: company)
+        }
+        guard let item = proposalItem(for: QuoteRecord(job: calculator.job, settings: settings, result: calculator.result))
+        else { return nil }
+        proposal.items.append(item)
+        saveProposal(proposal)
+        return proposals.first { $0.id == proposal.id }
+    }
+
     // MARK: - Filamentos
 
     func saveFilament(_ filament: Filament) {
         upsert(filament, in: &filaments)
         filamentsStore.save(filaments)
+        // Mantém a peça em cálculo alinhada ao preço do rolo editado.
+        if calculator.job.filamentID == filament.id { useFilament(filament) }
     }
 
     /// Peças e orçamentos guardam uma cópia dos valores usados: excluir o rolo não muda seus preços.
@@ -106,11 +195,12 @@ final class AppModel {
 
     // MARK: - Imagens
 
-    /// Mantém só as imagens usadas por peças, orçamentos e pelo logo.
+    /// Mantém só as imagens usadas por peças, orçamentos, pela peça em cálculo e pelo logo.
     func pruneImages() {
         var ids = Set<UUID>()
         for proposal in proposals { ids.formUnion(proposal.items.compactMap(\.imageID)) }
         ids.formUnion(parts.compactMap(\.job.imageID))
+        if let current = calculator.job.imageID { ids.insert(current) }
         if let logo = company.logoImageID { ids.insert(logo) }
         images.prune(keeping: ids)
     }
