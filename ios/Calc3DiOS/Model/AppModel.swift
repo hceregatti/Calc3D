@@ -5,6 +5,11 @@ import Observation
 
 /// Estado do app iPhone: os mesmos registros do Mac, gravados em arquivos JSON no
 /// `Application Support` (e não em `UserDefaults`, por causa do tamanho).
+/// Abas do app, na ordem da barra.
+enum AppTab: Int {
+    case home, calculate, parts, proposals, more
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -24,6 +29,10 @@ final class AppModel {
     }
 
     let images: PhoneImageStore
+    /// Aba aberta (índice de `AppTab`).
+    var selectedTab: Int = UserDefaults.standard.integer(forKey: "calc3d.initialTab")
+    /// Catálogo de modelos 3D da pasta compartilhada.
+    @ObservationIgnored private(set) lazy var catalog = CatalogModel(app: self)
     /// Cálculo de peça aberto dentro do editor de orçamento (suas imagens não podem ser limpas).
     var partDraft: PartCalculator?
     /// Imagens do orçamento em edição, ainda não salvo.

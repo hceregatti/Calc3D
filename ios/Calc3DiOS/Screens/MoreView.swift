@@ -10,9 +10,9 @@ struct MoreView: View {
         List {
             Section {
                 NavigationLink { FilamentsView() } label: { Label("Filamentos", systemImage: "cylinder.split.1x2") }
+                NavigationLink { CatalogView() } label: { Label("Catálogo", systemImage: "books.vertical") }
             }
             Section("Em breve") {
-                Label("Catálogo", systemImage: "books.vertical")
                 Label("Parâmetros fixos", systemImage: "slider.horizontal.3")
                 Label("Personalizar orçamento", systemImage: "paintbrush")
                 Label("Sincronização", systemImage: "arrow.triangle.2.circlepath")
