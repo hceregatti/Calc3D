@@ -178,6 +178,11 @@ struct CalculateView: View {
             } label: { Label("Salvar peça", systemImage: "bookmark.fill") }
                 .buttonStyle(.primary)
 
+            Button {
+                UIPasteboard.general.string = QuoteSummary.text(for: calculator.result, job: calculator.job)
+                feedback = "Resumo copiado ✔"
+            } label: { Label("Copiar resumo", systemImage: "doc.on.doc").frame(maxWidth: .infinity, minHeight: Theme.minTouch) }
+
             Menu {
                 Button { addToProposal(nil) } label: { Label("Novo orçamento", systemImage: "plus.rectangle.on.rectangle") }
                 if !model.proposals.isEmpty {

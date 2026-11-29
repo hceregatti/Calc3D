@@ -6,7 +6,7 @@ App nativo para macOS (SwiftUI, Apple Silicon) que calcula o custo real e o pre�
   <img src="docs/images/inicio.png" alt="Tela inicial do Calc3D" width="800">
 </p>
 
-Também há uma **versão web** em [`web/`](web/), que roda inteira no navegador (veja [Versão web](#versão-web)), e um **app para Windows** em [`windows/`](windows/) (veja [App para Windows](#app-para-windows)).
+Também há uma **versão web** em [`web/`](web/), que roda inteira no navegador (veja [Versão web](#versão-web)), um **app para Windows** em [`windows/`](windows/) (veja [App para Windows](#app-para-windows)) e um **app para iPhone** em [`ios/`](ios/) (veja [App para iPhone](#app-para-iphone)).
 
 ## Requisitos
 
@@ -252,6 +252,57 @@ windows/
   renderer/               # tela do Catálogo e ligação com o menu; importa o código de web/src
   assets/icon.png         # ícone do app e do instalador
 ```
+
+## App para iPhone
+
+Em `ios/` está o Calc3D para iPhone (iOS 17 ou superior, só iPhone), em SwiftUI, com as mesmas telas, o mesmo design system
+(claro/escuro, terracota) e as **mesmas fórmulas** do app do Mac: o cálculo, os registros, a importação de STL/3MF e o desenho do PDF
+vêm dos alvos `Calc3DCore` e `Calc3DShared`, compartilhados com o Mac. Abas: **Início**, **Calcular**, **Peças**, **Orçamentos** e
+**Mais** (Filamentos, Catálogo, Parâmetros fixos, Personalizar orçamento, Sincronização e Aparência).
+
+Diferenças em relação ao Mac, por serem coisas do iPhone: a foto da peça vem da biblioteca ou da câmera (sem arrastar arquivo); o PDF e o
+"Abrir no fatiador" saem pelo menu Compartilhar; "Baixar" do Catálogo salva em Arquivos; excluir do Catálogo apaga o arquivo (no iCloud Drive vai
+para "Apagados recentemente"). Veja o checklist em [`docs/superpowers/specs/2026-11-25-ios-paridade-checklist.md`](docs/superpowers/specs/2026-11-25-ios-paridade-checklist.md).
+
+### Requisitos e instalação
+
+- Mac com **Xcode** completo (não basta o Command Line Tools), `xcodegen` (`brew install xcodegen`) e um iPhone com iOS 17+.
+- Um **Apple ID gratuito** basta: não é preciso conta de desenvolvedor paga, e o app não usa CloudKit nem entitlement de iCloud.
+
+```bash
+export IOS_TEAM_ID=<seu Team ID>   # Xcode > Settings > Accounts
+make ios-project                    # gera ios/Calc3DiOS.xcodeproj
+open ios/Calc3DiOS.xcodeproj        # esquema Calc3DiOS, destino: seu iPhone, Cmd+R
+```
+
+No iPhone, ative o Modo Desenvolvedor (Ajustes → Privacidade e Segurança) e confie no seu perfil em Ajustes → Geral → VPN e Gerenciamento de
+Dispositivo. Passo a passo e solução de problemas em [`ios/README.md`](ios/README.md). Comandos: `make ios-build`, `make ios-run` (simulador),
+`make ios-test` e `make ios-shared-test` (suíte do `Calc3DShared` na runtime do iOS).
+
+### Sincronização com o Mac
+
+O Mac e o iPhone sincronizam peças, orçamentos, filamentos, parâmetros fixos, dados da empresa e fotos por uma **pasta do iCloud Drive**, sem
+servidor nem conta paga:
+
+1. Nos dois aparelhos, ligue a sincronização (Mac: Parâmetros fixos → Sincronização; iPhone: Mais → Sincronização) e escolha a **mesma pasta** do
+   iCloud Drive. O app cria dentro dela a pasta `Calc3D-Sync/` (o Catálogo a ignora).
+2. Antes da primeira sincronização cada aparelho grava um **backup** dos próprios dados. Se o backup falhar, nada é sincronizado.
+3. Dali em diante a sincronização roda ao abrir o app, ao voltar para ele e 2 segundos depois de cada alteração.
+
+Regras: a **última edição vence por registro**; parâmetros fixos e dados da empresa são mesclados **campo a campo**; exclusões viajam como
+lápides (limpas após 90 dias); se o mesmo registro existe nos dois lados sem histórico, **os dois são mantidos** (a cópia ganha " (cópia)").
+Uma exclusão em massa suspeita pede confirmação. Arquivos corrompidos, não baixados ou cópias de conflito do provedor
+(`nome 2.json`) são ignorados e aparecem como aviso.
+
+### Limites
+
+- **iCloud Drive é o único serviço suportado** na sincronização; Dropbox e Google Drive não são garantidos (o Catálogo continua aceitando qualquer pasta).
+- **Baixa de estoque simultânea**: se o mesmo orçamento for aprovado nos dois aparelhos antes de sincronizar, vence um e o app avisa que o estoque pode
+  estar divergente; confira os rolos.
+- **Números de orçamento** podem se repetir se dois aparelhos criarem orçamentos offline ao mesmo tempo.
+- A decisão de "quem editou por último" usa o **relógio de cada aparelho**: mantenha data e hora automáticas.
+- Com Apple ID gratuito a instalação **vale 7 dias**: rode de novo pelo Xcode para renovar. Não há App Store nem TestFlight nesta versão.
+- O iPhone não tem versão para iPad com layout próprio (roda ampliado).
 
 ## Licença
 
