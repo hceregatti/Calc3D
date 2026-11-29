@@ -37,12 +37,18 @@ final class AppModel {
     }
 
     let images: PhoneImageStore
+    /// Chamado depois de cada gravação de dados sincronizáveis; não dispara enquanto uma
+    /// sincronização aplica seu resultado.
+    @ObservationIgnored var onLocalDataChange: (() -> Void)?
+
     /// Pedido de outras telas (Início) para a aba Orçamentos: criar ou abrir um orçamento.
     var pendingProposalAction: ProposalAction?
     /// Aba aberta (índice de `AppTab`).
     var selectedTab: Int = UserDefaults.standard.integer(forKey: "calc3d.initialTab")
     /// Catálogo de modelos 3D da pasta compartilhada.
     @ObservationIgnored private(set) lazy var catalog = CatalogModel(app: self)
+    /// Sincronização com o Mac pela pasta do iCloud Drive.
+    @ObservationIgnored private(set) lazy var sync = SyncController(app: self)
     /// Cálculo de peça aberto dentro do editor de orçamento (suas imagens não podem ser limpas).
     var partDraft: PartCalculator?
     /// Imagens do orçamento em edição, ainda não salvo.
@@ -90,7 +96,7 @@ final class AppModel {
     func savePart(_ part: QuoteRecord) {
         upsert(part, in: &parts)
         parts.sort { $0.savedAt > $1.savedAt }
-        quotesStore.save(parts)
+        quotesStore.save(parts); didChange()
     }
 
     /// Renomeia a peça salva (o nome fica no `job`, que é imutável no registro).
@@ -102,7 +108,7 @@ final class AppModel {
 
     func deletePart(_ part: QuoteRecord) {
         parts.removeAll { $0.id == part.id }
-        quotesStore.save(parts)
+        quotesStore.save(parts); didChange()
         pruneImages()
     }
 
@@ -115,7 +121,7 @@ final class AppModel {
         if proposal.number == nil { proposal.number = takeNextProposalNumber() }
         upsert(proposal, in: &proposals)
         proposals.sort { $0.updatedAt > $1.updatedAt }
-        proposalsStore.save(proposals)
+        proposalsStore.save(proposals); didChange()
     }
 
     /// Reserva o próximo número sem gravar edições pendentes do perfil.
@@ -123,14 +129,14 @@ final class AppModel {
         let number = max(lastSavedCompany.nextProposalNumber, 1)
         let wasInSync = company.nextProposalNumber == lastSavedCompany.nextProposalNumber
         lastSavedCompany.nextProposalNumber = number + 1
-        parametersStore.save(lastSavedCompany)
+        parametersStore.save(lastSavedCompany); didChange()
         if wasInSync { company.nextProposalNumber = number + 1 }
         return number
     }
 
     func deleteProposal(_ proposal: ProposalRecord) {
         proposals.removeAll { $0.id == proposal.id }
-        proposalsStore.save(proposals)
+        proposalsStore.save(proposals); didChange()
         pruneImages()
     }
 
@@ -163,7 +169,7 @@ final class AppModel {
         if deductStock && !proposal.hasStockDeduction {
             let deductions = FilamentUsage.deduct(proposal.filamentRequirements, from: &filaments)
             if !deductions.isEmpty {
-                filamentsStore.save(filaments)
+                filamentsStore.save(filaments); didChange()
                 proposal.stockDeductions = deductions
             }
         }
@@ -194,7 +200,7 @@ final class AppModel {
         var proposal = proposal
         let deductions = FilamentUsage.deduct(proposal.filamentRequirements, from: &filaments)
         guard !deductions.isEmpty else { return saved(proposal.id) }
-        filamentsStore.save(filaments)
+        filamentsStore.save(filaments); didChange()
         proposal.stockDeductions = deductions
         saveProposal(proposal)
         return saved(proposal.id)
@@ -206,7 +212,7 @@ final class AppModel {
         guard proposal.hasStockDeduction else { return saved(proposal.id) }
         var proposal = proposal
         FilamentUsage.revert(proposal.stockDeductions, in: &filaments)
-        filamentsStore.save(filaments)
+        filamentsStore.save(filaments); didChange()
         proposal.stockDeductions = []
         saveProposal(proposal)
         return saved(proposal.id)
@@ -324,7 +330,7 @@ final class AppModel {
 
     func saveFilament(_ filament: Filament) {
         upsert(filament, in: &filaments)
-        filamentsStore.save(filaments)
+        filamentsStore.save(filaments); didChange()
         // Mantém a peça em cálculo e o filamento padrão alinhados ao rolo editado.
         if calculator.job.filamentID == filament.id { useFilament(filament) }
         if settings.defaultFilamentID == filament.id {
@@ -338,7 +344,7 @@ final class AppModel {
     private func persistSettingsChange(_ change: (inout ShopSettings) -> Void) {
         var saved = lastSavedSettings
         change(&saved)
-        parametersStore.save(saved)
+        parametersStore.save(saved); didChange()
         lastSavedSettings = saved
     }
 
@@ -362,7 +368,7 @@ final class AppModel {
         copy.createdAt = .now
         copy.remainingWeight = copy.netWeight
         filaments.insert(copy, at: 0)
-        filamentsStore.save(filaments)
+        filamentsStore.save(filaments); didChange()
         return copy
     }
 
@@ -375,7 +381,7 @@ final class AppModel {
     /// Peças e orçamentos guardam uma cópia dos valores usados: excluir o rolo não muda seus preços.
     func deleteFilament(_ filament: Filament) {
         filaments.removeAll { $0.id == filament.id }
-        filamentsStore.save(filaments)
+        filamentsStore.save(filaments); didChange()
         if settings.defaultFilamentID == filament.id {
             settings.defaultFilamentID = nil
             persistSettingsChange { $0.defaultFilamentID = nil }
@@ -388,7 +394,7 @@ final class AppModel {
     var companyHasUnsavedChanges: Bool { company != lastSavedCompany }
 
     func saveSettings() {
-        parametersStore.save(settings)
+        parametersStore.save(settings); didChange()
         lastSavedSettings = settings
     }
 
@@ -401,7 +407,7 @@ final class AppModel {
     }
 
     func saveCompany() {
-        parametersStore.save(company)
+        parametersStore.save(company); didChange()
         lastSavedCompany = company
         pruneImages()
     }
@@ -427,6 +433,52 @@ final class AppModel {
     func setCompanyLogo(_ data: Data) {
         guard let id = images.importImage(data: data, kind: .logo) else { return }
         company.logoImageID = id
+        pruneImages()
+    }
+
+    // MARK: - Sincronização
+
+    private func didChange() { onLocalDataChange?() }
+
+    /// Dados gravados (sem edições pendentes de parâmetros/perfil) que entram na sincronização.
+    var syncLocalData: LocalData {
+        LocalData(parts: parts, proposals: proposals, filaments: filaments,
+                  settings: lastSavedSettings, company: lastSavedCompany)
+    }
+
+    /// Grava o resultado de uma sincronização e atualiza a tela. Edições pendentes de
+    /// parâmetros/perfil são preservadas: só são substituídas se não houver alteração pendente.
+    func applySyncedData(_ data: LocalData) {
+        let hook = onLocalDataChange
+        onLocalDataChange = nil
+        defer { onLocalDataChange = hook }
+
+        let newParts = data.parts.sorted { $0.savedAt > $1.savedAt }
+        if newParts != parts {
+            parts = newParts
+            quotesStore.save(parts)
+        }
+        let newProposals = data.proposals.sorted { $0.updatedAt > $1.updatedAt }
+        if newProposals != proposals {
+            proposals = newProposals
+            proposalsStore.save(proposals)
+        }
+        if data.filaments != filaments {
+            filaments = data.filaments
+            filamentsStore.save(filaments)
+        }
+        if data.settings != lastSavedSettings {
+            let hadPending = settingsHaveUnsavedChanges
+            parametersStore.save(data.settings)
+            lastSavedSettings = data.settings
+            if !hadPending { settings = data.settings }
+        }
+        if data.company != lastSavedCompany {
+            let hadPending = companyHasUnsavedChanges
+            parametersStore.save(data.company)
+            lastSavedCompany = data.company
+            if !hadPending { company = data.company }
+        }
         pruneImages()
     }
 
