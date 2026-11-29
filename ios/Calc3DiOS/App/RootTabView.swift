@@ -11,7 +11,7 @@ struct RootTabView: View {
                 .tabItem { Label("Início", systemImage: "house") }.tag(0)
             NavigationStack { CalculateView() }
                 .tabItem { Label("Calcular", systemImage: "function") }.tag(1)
-            NavigationStack { PlaceholderScreen(title: "Peças", systemImage: "cube") }
+            NavigationStack { PartsView() }
                 .tabItem { Label("Peças", systemImage: "cube") }.tag(2)
             NavigationStack { PlaceholderScreen(title: "Orçamentos", systemImage: "doc.text") }
                 .tabItem { Label("Orçamentos", systemImage: "doc.text") }.tag(3)
