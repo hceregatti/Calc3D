@@ -12,7 +12,7 @@ TEST_FLAGS := $(if $(wildcard $(CLT)/usr/lib/swift/host/plugins/testing), \
 IOS_SIM ?= iPhone 17e
 IOS_DEST := platform=iOS Simulator,name=$(IOS_SIM)
 
-.PHONY: build run test app dmg open install clean web web-test web-build windows windows-test windows-dist ios-project ios-build ios-test
+.PHONY: build run test app dmg open install clean web web-test web-build windows windows-test windows-dist ios-project ios-build ios-test ios-shared-test
 
 build:          ## Compila em modo debug
 	swift build
@@ -65,6 +65,9 @@ ios-project:    ## Gera ios/Calc3DiOS.xcodeproj (XcodeGen; defina IOS_TEAM_ID)
 
 ios-build: ios-project  ## Compila o app iOS para o simulador
 	xcodebuild -project ios/Calc3DiOS.xcodeproj -scheme Calc3DiOS -destination "$(IOS_DEST)" -derivedDataPath ios/build build
+
+ios-shared-test: ios-project  ## Roda a suíte do Calc3DShared na runtime do iOS (simulador)
+	xcodebuild -project ios/Calc3DiOS.xcodeproj -scheme Calc3DiOS -destination "$(IOS_DEST)" -derivedDataPath ios/build test -only-testing:Calc3DSharedTestsiOS
 
 ios-test: ios-project   ## Roda os testes do app iOS no simulador
 	xcodebuild -project ios/Calc3DiOS.xcodeproj -scheme Calc3DiOS -destination "$(IOS_DEST)" -derivedDataPath ios/build test

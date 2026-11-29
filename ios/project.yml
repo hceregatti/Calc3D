@@ -46,12 +46,32 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d.tests
+  Calc3DSharedTestsiOS:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../Tests/Calc3DSharedTests
+        excludes:
+          - Fixtures
+      - path: ../Tests/Calc3DSharedTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Calc3D
+        product: Calc3DShared
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d.sharedtests
+        ENABLE_TESTABILITY: YES
 schemes:
   Calc3DiOS:
     build:
       targets:
         Calc3DiOS: all
         Calc3DiOSTests: [test]
+        Calc3DSharedTestsiOS: [test]
     test:
       targets:
         - Calc3DiOSTests
+        - Calc3DSharedTestsiOS

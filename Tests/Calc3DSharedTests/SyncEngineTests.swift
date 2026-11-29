@@ -797,7 +797,7 @@ private func skippedMessages(_ r: SyncReport) -> [String] {
 
     @Test func legacyDataFromMacWithoutMetadataOpensWithoutLoss() throws {
         func fixture(_ name: String) throws -> Data {
-            let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+            let url = try #require(FixtureLoader.url(name, "json"))
             return try Data(contentsOf: url)
         }
         let dec = JSONDecoder()

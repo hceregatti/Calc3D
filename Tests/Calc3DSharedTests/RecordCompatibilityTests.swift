@@ -6,7 +6,7 @@ import Testing
 /// Garante que os registros movidos para o Calc3DShared continuam lendo o JSON salvo pelo app do Mac.
 struct RecordCompatibilityTests {
     private func fixture(_ name: String) throws -> Data {
-        let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+        let url = try #require(FixtureLoader.url(name, "json"))
         return try Data(contentsOf: url)
     }
 

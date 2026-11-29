@@ -12,6 +12,8 @@ open ios/Calc3DiOS.xcodeproj
 
 Outros alvos: `make ios-build` (simulador) e `make ios-test`. O simulador vem de `IOS_SIM` (padrao `iPhone 17e`): `make ios-test IOS_SIM="iPhone 17"`.
 
+`make ios-shared-test` roda a suite do `Calc3DShared` (mesmos fontes de `Tests/Calc3DSharedTests`) na runtime do iOS; so os 2 testes que leem arquivos do repositorio por `#filePath` ficam apenas no macOS.
+
 ## Rodar no iPhone (Apple ID gratuito)
 
 1. Conecte o iPhone ao Mac e ative o Modo Desenvolvedor: Ajustes > Privacidade e Seguranca > Modo Desenvolvedor (o aparelho reinicia).
