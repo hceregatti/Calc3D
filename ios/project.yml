@@ -42,6 +42,10 @@ targets:
       - Calc3DiOSTests
     dependencies:
       - target: Calc3DiOS
+      - package: Calc3D
+        product: Calc3DShared
+      - package: Calc3D
+        product: Calc3DCore
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -59,6 +63,8 @@ targets:
     dependencies:
       - package: Calc3D
         product: Calc3DShared
+      - package: Calc3D
+        product: Calc3DCore
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
