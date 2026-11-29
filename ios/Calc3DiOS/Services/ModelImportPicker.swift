@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 /// Seletor de arquivos 3MF/STL. Entrega uma CÓPIA em pasta temporária (sem precisar de acesso
 /// com escopo de segurança) para o importador ler em segundo plano.
 struct ModelImportPicker: UIViewControllerRepresentable {
-    let onPick: (URL) -> Void
+    var allowsMultiple = false
+    let onPick: ([URL]) -> Void
 
     static var contentTypes: [UTType] {
         ["3mf", "stl"].compactMap { UTType(filenameExtension: $0) } + [.data]
@@ -13,7 +14,7 @@ struct ModelImportPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: Self.contentTypes, asCopy: true)
-        picker.allowsMultipleSelection = false
+        picker.allowsMultipleSelection = allowsMultiple
         picker.delegate = context.coordinator
         return picker
     }
@@ -23,11 +24,11 @@ struct ModelImportPicker: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
-        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+        let onPick: ([URL]) -> Void
+        init(onPick: @escaping ([URL]) -> Void) { self.onPick = onPick }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            if let url = urls.first { onPick(url) }
+            if !urls.isEmpty { onPick(urls) }
         }
     }
 }
@@ -64,4 +65,15 @@ struct CameraPicker: UIViewControllerRepresentable {
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
+}
+
+/// Salva uma cópia do arquivo em "Arquivos" (escolhe a pasta de destino).
+struct ExportPicker: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }

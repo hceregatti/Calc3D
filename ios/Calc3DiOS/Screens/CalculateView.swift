@@ -92,7 +92,7 @@ struct CalculateView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { priceBar }
         .sheet(isPresented: $showImporter) {
-            ModelImportPicker { url in calculator.importModel(from: url) }
+            ModelImportPicker { urls in if let url = urls.first { calculator.importModel(from: url) } }
         }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { model.setPartPhoto($0, in: calculator) }.ignoresSafeArea()
