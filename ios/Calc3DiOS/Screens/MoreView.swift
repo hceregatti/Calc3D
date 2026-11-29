@@ -8,8 +8,10 @@ struct MoreView: View {
     var body: some View {
         @Bindable var model = model
         List {
+            Section {
+                NavigationLink { FilamentsView() } label: { Label("Filamentos", systemImage: "cylinder.split.1x2") }
+            }
             Section("Em breve") {
-                Label("Filamentos", systemImage: "circle.hexagongrid")
                 Label("Catálogo", systemImage: "books.vertical")
                 Label("Parâmetros fixos", systemImage: "slider.horizontal.3")
                 Label("Personalizar orçamento", systemImage: "paintbrush")

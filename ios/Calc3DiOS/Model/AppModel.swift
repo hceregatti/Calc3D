@@ -67,6 +67,13 @@ final class AppModel {
         quotesStore.save(parts)
     }
 
+    /// Renomeia a peça salva (o nome fica no `job`, que é imutável no registro).
+    func renamePart(_ part: QuoteRecord, to name: String) {
+        var job = part.job
+        job.name = name
+        savePart(QuoteRecord(id: part.id, savedAt: part.savedAt, job: job, settings: part.settings, result: part.result))
+    }
+
     func deletePart(_ part: QuoteRecord) {
         parts.removeAll { $0.id == part.id }
         quotesStore.save(parts)
@@ -147,10 +154,12 @@ final class AppModel {
             gramsPerUnit: FilamentUsage.gramsPerUnit(job: quote.job))
     }
 
-    /// Adiciona a peça em cálculo a um orçamento novo (`proposalID` nil) ou existente, sem salvá-la
-    /// no histórico de peças. Devolve o orçamento gravado.
+    /// Adiciona peças (uma unidade de cada, as sem preço são ignoradas) a um orçamento novo
+    /// (`proposalID` nil) ou existente. Devolve o orçamento gravado, ou nil se nada entrou.
     @discardableResult
-    func addCurrentCalculation(toProposal proposalID: UUID?) -> ProposalRecord? {
+    func addParts(_ quotes: [QuoteRecord], toProposal proposalID: UUID?) -> ProposalRecord? {
+        let items = quotes.compactMap(proposalItem(for:))
+        guard !items.isEmpty else { return nil }
         var proposal: ProposalRecord
         if let proposalID {
             guard let saved = proposals.first(where: { $0.id == proposalID }) else { return nil }
@@ -158,20 +167,60 @@ final class AppModel {
         } else {
             proposal = ProposalRecord(defaultsFrom: company)
         }
-        guard let item = proposalItem(for: QuoteRecord(job: calculator.job, settings: settings, result: calculator.result))
-        else { return nil }
-        proposal.items.append(item)
+        proposal.items.append(contentsOf: items)
         saveProposal(proposal)
         return proposals.first { $0.id == proposal.id }
     }
+
+    /// Adiciona a peça em cálculo a um orçamento, sem salvá-la no histórico de peças.
+    @discardableResult
+    func addCurrentCalculation(toProposal proposalID: UUID?) -> ProposalRecord? {
+        // Cálculo avulso: não fica vinculado a um registro do histórico.
+        addParts([QuoteRecord(job: calculator.job, settings: settings, result: calculator.result)], toProposal: proposalID)
+    }
+
+    /// Carrega a peça salva no cálculo atual.
+    func useQuoteAsBase(_ quote: QuoteRecord) { calculator.load(quote.job) }
 
     // MARK: - Filamentos
 
     func saveFilament(_ filament: Filament) {
         upsert(filament, in: &filaments)
         filamentsStore.save(filaments)
-        // Mantém a peça em cálculo alinhada ao preço do rolo editado.
+        // Mantém a peça em cálculo e o filamento padrão alinhados ao rolo editado.
         if calculator.job.filamentID == filament.id { useFilament(filament) }
+        if settings.defaultFilamentID == filament.id {
+            settings.spoolPrice = filament.price
+            settings.spoolWeight = filament.netWeight
+            saveSettings()
+        }
+    }
+
+    /// Define o filamento padrão (nil = valores manuais, que ficam como estão).
+    func setDefaultFilament(_ filament: Filament?) {
+        settings.defaultFilamentID = filament?.id
+        if let filament {
+            settings.spoolPrice = filament.price
+            settings.spoolWeight = filament.netWeight
+        }
+        saveSettings()
+    }
+
+    @discardableResult
+    func duplicateFilament(_ filament: Filament) -> Filament? {
+        var copy = filament
+        copy.id = UUID()
+        copy.createdAt = .now
+        copy.remainingWeight = copy.netWeight
+        filaments.insert(copy, at: 0)
+        filamentsStore.save(filaments)
+        return copy
+    }
+
+    /// Baixas já feitas em um rolo, das mais recentes para as mais antigas.
+    func stockHistory(for filamentID: UUID) -> [(proposal: ProposalRecord, deduction: StockDeduction)] {
+        proposals.flatMap { p in p.stockDeductions.filter { $0.filamentID == filamentID }.map { (p, $0) } }
+            .sorted { $0.deduction.date > $1.deduction.date }
     }
 
     /// Peças e orçamentos guardam uma cópia dos valores usados: excluir o rolo não muda seus preços.
