@@ -5,6 +5,11 @@ import Observation
 
 /// Estado do app iPhone: os mesmos registros do Mac, gravados em arquivos JSON no
 /// `Application Support` (e não em `UserDefaults`, por causa do tamanho).
+enum ProposalAction: Equatable {
+    case new
+    case open(UUID)
+}
+
 /// Abas do app, na ordem da barra.
 enum AppTab: Int {
     case home, calculate, parts, proposals, more
@@ -21,6 +26,9 @@ final class AppModel {
         didSet { if settings != oldValue { calculator.settings = settings } }
     }
     var company: CompanyProfile
+    /// Últimos valores gravados: a diferença para `settings`/`company` são edições ainda não salvas.
+    private(set) var lastSavedSettings: ShopSettings
+    private(set) var lastSavedCompany: CompanyProfile
     /// Cálculo da aba "Calcular" (a peça em edição fica salva entre aberturas do app).
     let calculator: PartCalculator
 
@@ -29,6 +37,8 @@ final class AppModel {
     }
 
     let images: PhoneImageStore
+    /// Pedido de outras telas (Início) para a aba Orçamentos: criar ou abrir um orçamento.
+    var pendingProposalAction: ProposalAction?
     /// Aba aberta (índice de `AppTab`).
     var selectedTab: Int = UserDefaults.standard.integer(forKey: "calc3d.initialTab")
     /// Catálogo de modelos 3D da pasta compartilhada.
@@ -65,7 +75,10 @@ final class AppModel {
         filaments = filamentsStore.load()
         let loadedSettings = parametersStore.loadSettings()
         settings = loadedSettings
-        company = parametersStore.loadCompany()
+        let loadedCompany = parametersStore.loadCompany()
+        company = loadedCompany
+        lastSavedSettings = loadedSettings
+        lastSavedCompany = loadedCompany
         calculator = PartCalculator(job: parametersStore.loadJob(), settings: loadedSettings)
         appearance = AppearanceMode(rawValue: defaults.string(forKey: AppearanceMode.defaultsKey) ?? "") ?? .system
         let store = parametersStore
@@ -105,10 +118,13 @@ final class AppModel {
         proposalsStore.save(proposals)
     }
 
+    /// Reserva o próximo número sem gravar edições pendentes do perfil.
     private func takeNextProposalNumber() -> Int {
-        let number = max(company.nextProposalNumber, 1)
-        company.nextProposalNumber = number + 1
-        saveCompany()
+        let number = max(lastSavedCompany.nextProposalNumber, 1)
+        let wasInSync = company.nextProposalNumber == lastSavedCompany.nextProposalNumber
+        lastSavedCompany.nextProposalNumber = number + 1
+        parametersStore.save(lastSavedCompany)
+        if wasInSync { company.nextProposalNumber = number + 1 }
         return number
     }
 
@@ -314,8 +330,16 @@ final class AppModel {
         if settings.defaultFilamentID == filament.id {
             settings.spoolPrice = filament.price
             settings.spoolWeight = filament.netWeight
-            saveSettings()
+            persistSettingsChange { $0.spoolPrice = filament.price; $0.spoolWeight = filament.netWeight }
         }
+    }
+
+    /// Grava uma alteração nos parâmetros já salvos sem salvar outras edições pendentes.
+    private func persistSettingsChange(_ change: (inout ShopSettings) -> Void) {
+        var saved = lastSavedSettings
+        change(&saved)
+        parametersStore.save(saved)
+        lastSavedSettings = saved
     }
 
     /// Define o filamento padrão (nil = valores manuais, que ficam como estão).
@@ -325,7 +349,10 @@ final class AppModel {
             settings.spoolPrice = filament.price
             settings.spoolWeight = filament.netWeight
         }
-        saveSettings()
+        persistSettingsChange {
+            $0.defaultFilamentID = filament?.id
+            if let filament { $0.spoolPrice = filament.price; $0.spoolWeight = filament.netWeight }
+        }
     }
 
     @discardableResult
@@ -351,16 +378,55 @@ final class AppModel {
         filamentsStore.save(filaments)
         if settings.defaultFilamentID == filament.id {
             settings.defaultFilamentID = nil
-            saveSettings()
+            persistSettingsChange { $0.defaultFilamentID = nil }
         }
     }
 
     // MARK: - Parâmetros e perfil
 
-    func saveSettings() { parametersStore.save(settings) }
+    var settingsHaveUnsavedChanges: Bool { settings != lastSavedSettings }
+    var companyHasUnsavedChanges: Bool { company != lastSavedCompany }
+
+    func saveSettings() {
+        parametersStore.save(settings)
+        lastSavedSettings = settings
+    }
+
+    /// Restaura os padrões, mantendo moeda e unidade de peso escolhidas. Só salva ao confirmar.
+    func resetSettings() {
+        var defaults = ShopSettings.defaults
+        defaults.currency = settings.currency
+        defaults.weightUnit = settings.weightUnit
+        settings = defaults
+    }
 
     func saveCompany() {
         parametersStore.save(company)
+        lastSavedCompany = company
+        pruneImages()
+    }
+
+    /// Volta pagamento, prazo, validade, observações e rodapé aos textos sugeridos.
+    func resetCompanyDefaults() {
+        let defaults = CompanyProfile.defaults
+        company.defaultValidityDays = defaults.defaultValidityDays
+        company.defaultPaymentTerms = defaults.defaultPaymentTerms
+        company.defaultDeliveryTime = defaults.defaultDeliveryTime
+        company.defaultNotes = defaults.defaultNotes
+        company.footerText = defaults.footerText
+    }
+
+    /// Aplica a cor do PDF se `text` for um `#RRGGBB` válido; devolve se foi aceita.
+    @discardableResult
+    func setAccentHex(_ text: String) -> Bool {
+        guard let hex = AccentColor.normalized(text) else { return false }
+        company.accentHex = hex
+        return true
+    }
+
+    func setCompanyLogo(_ data: Data) {
+        guard let id = images.importImage(data: data, kind: .logo) else { return }
+        company.logoImageID = id
         pruneImages()
     }
 
@@ -375,6 +441,7 @@ final class AppModel {
         if let draft = partDraft?.job.imageID { ids.insert(draft) }
         ids.formUnion(protectedImageIDs)
         if let logo = company.logoImageID { ids.insert(logo) }
+        if let logo = lastSavedCompany.logoImageID { ids.insert(logo) }
         images.prune(keeping: ids)
     }
 
