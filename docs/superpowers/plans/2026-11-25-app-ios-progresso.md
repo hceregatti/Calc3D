@@ -1,4 +1,4 @@
-# App iOS: ponto de retomada (salvo em 2026-11-26)
+# App iOS: ponto de retomada (atualizado em 2026-11-29)
 
 Documento para continuar o trabalho depois de uma pausa. Leia de cima para baixo.
 
@@ -39,11 +39,11 @@ Documento para continuar o trabalho depois de uma pausa. Leia de cima para baixo
 | 7 Mesclagem campo a campo | Concluída (1 rodada) | `6c5f16e`, `aebc59c` |
 | 8 `SyncFolder` | Concluída (1 rodada) | `9acc604`, `9e36905` |
 | 9 `SyncEngine` | **Concluída** (2 rodadas de correção; revisão final limpa, 51 testes do motor) | `cf7e241`, `ed15cb3`, `b15ed63` |
-| 9b Testes do `Calc3DShared` no simulador iOS | Pendente (descrição abaixo) | |
-| 10 Sincronização no app Mac | Pendente | |
-| 14 PDF compartilhado | Pendente | |
-| 11 Esqueleto do app iPhone | Pendente | |
-| 12 Calcular peça (iPhone) | Pendente | |
+| 9b Testes do `Calc3DShared` no simulador iOS | **Concluída** (`make ios-shared-test`, 146 testes no iOS) | `df805ba` |
+| 10 Sincronização no app Mac | **Concluída** (falta a verificação manual com GUI: ligar a sync numa pasta, ver `parts/<uuid>.json` e a lápide) | `36a67de` |
+| 14 PDF compartilhado | **Concluída** (PDF do Mac idêntico antes/depois) | `48e5af1` |
+| 11 Esqueleto do app iPhone | **Concluída** | `3176d9e` |
+| 12 Calcular peça (iPhone) | **Concluída** (teclado, câmera, fotos e seletor de arquivos precisam de teste no iPhone real) | `be6d606` |
 | 13 Peças e Filamentos (iPhone) | Pendente | |
 | 15 Orçamentos (iPhone) | Pendente | |
 | 16 Catálogo (iPhone) | Pendente | |
@@ -51,7 +51,7 @@ Documento para continuar o trabalho depois de uma pausa. Leia de cima para baixo
 | 18 Sincronização no iPhone | Pendente | |
 | 19 Documentação, README e checklist de paridade | Pendente | |
 
-Ordem sugerida a partir daqui: fechar a 9 → 9b → 10 → 14 → 11 → 12 → 13 → 15 → 16 → 17 → 18 → 19.
+Ordem a partir daqui: 13 → 15 → 16 → 17 → 18 → 19 (execução inline com superpowers:executing-plans; tela do iPhone abre direto numa aba com `-calc3d.initialTab N`).
 
 ### Tarefa 9: fechada
 
