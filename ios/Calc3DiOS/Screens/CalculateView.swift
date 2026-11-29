@@ -6,13 +6,18 @@ import SwiftUI
 /// Aba "Calcular": os mesmos campos do Mac, com o preço sempre visível no fim da tela.
 struct CalculateView: View {
     @Environment(AppModel.self) private var model
+    /// Cálculo em edição: o da aba, ou um próprio quando aberto de dentro de um orçamento.
+    let calculator: PartCalculator
+    /// Se informado, a tela vira "para orçamento": o botão principal entrega a peça calculada.
+    var forProposal: ((QuoteRecord, _ alsoSave: Bool) -> Void)?
+    @State private var alsoSaveToHistory = true
     @State private var showImporter = false
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
     @State private var feedback: String?
 
     var body: some View {
-        @Bindable var calc = model.calculator
+        @Bindable var calc = calculator
         let j = $calc.job
 
         Form {
@@ -79,23 +84,23 @@ struct CalculateView: View {
         }
         .themedForm()
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Calcular peça")
+        .navigationTitle(isForProposal ? "Peça para o orçamento" : "Calcular peça")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { model.newJob(); feedback = nil } label: { Label("Nova peça", systemImage: "plus.circle") }
+                Button { calculator.load(.defaults); feedback = nil } label: { Label("Nova peça", systemImage: "plus.circle") }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { priceBar }
         .sheet(isPresented: $showImporter) {
-            ModelImportPicker { url in model.calculator.importModel(from: url) }
+            ModelImportPicker { url in calculator.importModel(from: url) }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { model.setPartPhoto($0) }.ignoresSafeArea()
+            CameraPicker { model.setPartPhoto($0, in: calculator) }.ignoresSafeArea()
         }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { model.setPartPhoto(data) }
+                if let data = try? await item.loadTransferable(type: Data.self) { model.setPartPhoto(data, in: calculator) }
                 photoItem = nil
             }
         }
@@ -109,12 +114,12 @@ struct CalculateView: View {
             if CameraPicker.isAvailable {
                 Button { showCamera = true } label: { Label("Tirar foto", systemImage: "camera") }
             }
-            if model.calculator.job.imageID != nil {
-                Button(role: .destructive) { model.removePartPhoto() } label: { Label("Remover foto", systemImage: "trash") }
+            if calculator.job.imageID != nil {
+                Button(role: .destructive) { model.removePartPhoto(in: calculator) } label: { Label("Remover foto", systemImage: "trash") }
             }
         } label: {
             Group {
-                if let image = model.images.image(for: model.calculator.job.imageID) {
+                if let image = model.images.image(for: calculator.job.imageID) {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     VStack(spacing: 2) {
@@ -133,11 +138,11 @@ struct CalculateView: View {
     }
 
     private var filamentPicker: some View {
-        let job = model.calculator.job
+        let job = calculator.job
         let missing = job.filamentID.flatMap { id in model.filament(withID: id) == nil ? id : nil }
         return Picker(selection: Binding<UUID?>(
             get: { job.filamentID },
-            set: { model.useFilament(model.filament(withID: $0)) }
+            set: { model.useFilament(model.filament(withID: $0), in: calculator) }
         )) {
             Text("Padrão dos parâmetros fixos").tag(UUID?.none)
             if let missing { Text("\(job.filamentName ?? "Filamento removido") (removido)").tag(UUID?.some(missing)) }
@@ -153,10 +158,20 @@ struct CalculateView: View {
         .frame(minHeight: Theme.minTouch)
     }
 
-    private var canPrice: Bool { model.calculator.canPrice }
+    private var canPrice: Bool { calculator.canPrice }
+    private var isForProposal: Bool { forProposal != nil }
 
     private var actions: some View {
         VStack(spacing: 10) {
+            if let forProposal {
+                Toggle("Salvar também no histórico de peças", isOn: $alsoSaveToHistory)
+                    .frame(minHeight: Theme.minTouch)
+                Button { forProposal(calculator.snapshot, alsoSaveToHistory) } label: {
+                    Label("Adicionar ao orçamento", systemImage: "plus.circle.fill")
+                }
+                .buttonStyle(.primary)
+                .disabled(!canPrice)
+            } else {
             Button {
                 model.saveCurrentPart()
                 feedback = "Peça salva no histórico ✔"
@@ -180,6 +195,7 @@ struct CalculateView: View {
             .disabled(!canPrice)
 
             if let feedback { Text(feedback).font(.callout).foregroundStyle(Theme.success) }
+            }
         }
         .listRowBackground(Color.clear)
     }
@@ -193,16 +209,21 @@ struct CalculateView: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Preço sugerido").font(.caption).foregroundStyle(Theme.muted)
-                Text(model.calculator.result.suggestedPrice.map(Currency.format) ?? "—")
+                Text(calculator.result.suggestedPrice.map(Currency.format) ?? "—")
                     .font(.title3.weight(.semibold)).foregroundStyle(Theme.accent).monospacedDigit()
             }
             Spacer()
-            Button("Salvar") {
-                model.saveCurrentPart()
-                feedback = "Peça salva no histórico ✔"
+            Button(isForProposal ? "Adicionar" : "Salvar") {
+                if let forProposal {
+                    forProposal(calculator.snapshot, alsoSaveToHistory)
+                } else {
+                    model.saveCurrentPart()
+                    feedback = "Peça salva no histórico ✔"
+                }
             }
             .buttonStyle(.primary)
-            .frame(width: 120)
+            .disabled(isForProposal && !canPrice)
+            .frame(width: 140)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.bar)

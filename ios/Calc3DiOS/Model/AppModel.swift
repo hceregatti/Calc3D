@@ -24,6 +24,10 @@ final class AppModel {
     }
 
     let images: PhoneImageStore
+    /// Cálculo de peça aberto dentro do editor de orçamento (suas imagens não podem ser limpas).
+    var partDraft: PartCalculator?
+    /// Imagens do orçamento em edição, ainda não salvo.
+    var protectedImageIDs: Set<UUID> = []
     /// Pasta com os arquivos de dados (a sincronização lê e grava a partir daqui).
     let directory: URL
 
@@ -105,6 +109,114 @@ final class AppModel {
         pruneImages()
     }
 
+    // MARK: - Situação dos orçamentos
+
+    /// Orçamentos salvos de uma situação, na ordem mais útil para cada uma.
+    func proposals(in status: ProposalStatus, now: Date = .now) -> [ProposalRecord] {
+        let list = proposals.filter { $0.status(now: now) == status }
+        switch status {
+        case .waiting: return list.sorted { ($0.validUntil ?? .distantFuture) < ($1.validUntil ?? .distantFuture) }
+        case .expired: return list.sorted { ($0.validUntil ?? .distantPast) > ($1.validUntil ?? .distantPast) }
+        case .sold: return list.sorted { ($0.saleConfirmedAt ?? .distantPast) > ($1.saleConfirmedAt ?? .distantPast) }
+        }
+    }
+
+    func proposalsTotal(in status: ProposalStatus, now: Date = .now) -> Double {
+        proposals(in: status, now: now).compactMap(\.total).reduce(0, +)
+    }
+
+    /// Orçamento novo com os padrões de "Personalizar orçamento" (o número vem ao salvar).
+    func newProposalDraft() -> ProposalRecord { ProposalRecord(defaultsFrom: company) }
+
+    private func saved(_ id: UUID) -> ProposalRecord? { proposals.first { $0.id == id } }
+
+    /// Confirma a venda. Com `deductStock`, desconta o consumo dos rolos (uma única vez: se o
+    /// orçamento já tem baixa, ela não se repete).
+    @discardableResult
+    func confirmSale(for proposal: ProposalRecord, deductStock: Bool) -> ProposalRecord? {
+        var proposal = proposal
+        if deductStock && !proposal.hasStockDeduction {
+            let deductions = FilamentUsage.deduct(proposal.filamentRequirements, from: &filaments)
+            if !deductions.isEmpty {
+                filamentsStore.save(filaments)
+                proposal.stockDeductions = deductions
+            }
+        }
+        proposal.saleConfirmedAt = .now
+        saveProposal(proposal)
+        return saved(proposal.id)
+    }
+
+    /// Desfaz a venda (a baixa de estoque, se houver, continua até ser estornada).
+    @discardableResult
+    func reopenProposal(_ proposal: ProposalRecord) -> ProposalRecord? {
+        var proposal = proposal
+        proposal.saleConfirmedAt = nil
+        saveProposal(proposal)
+        return saved(proposal.id)
+    }
+
+    /// Renova a validade a partir de hoje (salvar reinicia a contagem).
+    @discardableResult
+    func renewProposal(_ proposal: ProposalRecord) -> ProposalRecord? {
+        saveProposal(proposal)
+        return saved(proposal.id)
+    }
+
+    @discardableResult
+    func deductStock(for proposal: ProposalRecord) -> ProposalRecord? {
+        guard !proposal.hasStockDeduction else { return saved(proposal.id) }
+        var proposal = proposal
+        let deductions = FilamentUsage.deduct(proposal.filamentRequirements, from: &filaments)
+        guard !deductions.isEmpty else { return saved(proposal.id) }
+        filamentsStore.save(filaments)
+        proposal.stockDeductions = deductions
+        saveProposal(proposal)
+        return saved(proposal.id)
+    }
+
+    /// Devolve aos rolos o que o orçamento tinha baixado.
+    @discardableResult
+    func revertStock(for proposal: ProposalRecord) -> ProposalRecord? {
+        guard proposal.hasStockDeduction else { return saved(proposal.id) }
+        var proposal = proposal
+        FilamentUsage.revert(proposal.stockDeductions, in: &filaments)
+        filamentsStore.save(filaments)
+        proposal.stockDeductions = []
+        saveProposal(proposal)
+        return saved(proposal.id)
+    }
+
+    // MARK: - PDF e resumo
+
+    /// Gera o PDF do orçamento (com os dados da empresa salvos) num arquivo temporário.
+    func exportProposalPDF(_ proposal: ProposalRecord) throws -> URL {
+        try PDFShare.makePDF(proposal: proposal, company: company, images: images)
+    }
+
+    /// Texto para copiar e colar (WhatsApp, e-mail).
+    static func proposalSummary(_ proposal: ProposalRecord, company: CompanyProfile) -> String {
+        let title = proposal.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var head = "Orçamento" + (proposal.formattedNumber.map { " Nº \($0)" } ?? "")
+        if !title.isEmpty { head += ": \(title)" }
+        var lines = [head]
+        let customer = proposal.customerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !customer.isEmpty { lines.append("Cliente: \(customer)") }
+        for item in proposal.items {
+            let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            lines.append("• \(item.quantity) × \(name.isEmpty ? "Item sem nome" : name): \(item.subtotal.map(Currency.format) ?? "—")")
+        }
+        if proposal.shipping > 0 { lines.append("Frete: \(Currency.format(proposal.shipping))") }
+        if proposal.discount > 0 { lines.append("Desconto: − \(Currency.format(proposal.discount))") }
+        lines.append("Total: \(proposal.total.map(Currency.format) ?? "—")")
+        if let until = proposal.validUntil {
+            lines.append("Válido até \(until.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: Currency.locale)))")
+        }
+        let name = company.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { lines.append(name) }
+        return lines.joined(separator: "\n")
+    }
+
     // MARK: - Calcular peça
 
     /// Preço utilizável (finito e >= 0): só então a peça entra em orçamentos.
@@ -122,24 +234,25 @@ final class AppModel {
         return part
     }
 
-    func useFilament(_ filament: Filament?) {
-        calculator.job.filamentID = filament?.id
-        calculator.job.filamentName = filament?.displayName
-        calculator.job.filamentPricePerGram = filament?.pricePerGram
+    func useFilament(_ filament: Filament?, in calc: PartCalculator? = nil) {
+        let calc = calc ?? calculator
+        calc.job.filamentID = filament?.id
+        calc.job.filamentName = filament?.displayName
+        calc.job.filamentPricePerGram = filament?.pricePerGram
     }
 
     func filament(withID id: UUID?) -> Filament? {
         id.flatMap { id in filaments.first { $0.id == id } }
     }
 
-    func setPartPhoto(_ data: Data) {
+    func setPartPhoto(_ data: Data, in calc: PartCalculator? = nil) {
         guard let id = images.importImage(data: data, kind: .product) else { return }
-        calculator.job.imageID = id
+        (calc ?? calculator).job.imageID = id
         pruneImages()
     }
 
-    func removePartPhoto() {
-        calculator.job.imageID = nil
+    func removePartPhoto(in calc: PartCalculator? = nil) {
+        (calc ?? calculator).job.imageID = nil
         pruneImages()
     }
 
@@ -250,6 +363,8 @@ final class AppModel {
         for proposal in proposals { ids.formUnion(proposal.items.compactMap(\.imageID)) }
         ids.formUnion(parts.compactMap(\.job.imageID))
         if let current = calculator.job.imageID { ids.insert(current) }
+        if let draft = partDraft?.job.imageID { ids.insert(draft) }
+        ids.formUnion(protectedImageIDs)
         if let logo = company.logoImageID { ids.insert(logo) }
         images.prune(keeping: ids)
     }

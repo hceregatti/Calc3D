@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Abas do app. As telas de cada aba chegam nas próximas tarefas.
 struct RootTabView: View {
+    @Environment(AppModel.self) private var model
     /// `-calc3d.initialTab N` abre direto na aba N (usado para conferir telas no simulador).
     @State private var selection = UserDefaults.standard.integer(forKey: "calc3d.initialTab")
 
@@ -9,11 +10,11 @@ struct RootTabView: View {
         TabView(selection: $selection) {
             NavigationStack { PlaceholderScreen(title: "Início", systemImage: "house") }
                 .tabItem { Label("Início", systemImage: "house") }.tag(0)
-            NavigationStack { CalculateView() }
+            NavigationStack { CalculateView(calculator: model.calculator) }
                 .tabItem { Label("Calcular", systemImage: "function") }.tag(1)
             NavigationStack { PartsView() }
                 .tabItem { Label("Peças", systemImage: "cube") }.tag(2)
-            NavigationStack { PlaceholderScreen(title: "Orçamentos", systemImage: "doc.text") }
+            NavigationStack { ProposalsView() }
                 .tabItem { Label("Orçamentos", systemImage: "doc.text") }.tag(3)
             NavigationStack { MoreView() }
                 .tabItem { Label("Mais", systemImage: "ellipsis") }.tag(4)
