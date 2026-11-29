@@ -122,6 +122,8 @@ struct ShopSettingsView: View {
             } header: {
                 BadgeLabel("Encargos de venda", systemImage: "percent", color: .green)
             }
+
+            SyncSettingsSection()
         }
         .themedForm()
         .navigationTitle("Parâmetros fixos")

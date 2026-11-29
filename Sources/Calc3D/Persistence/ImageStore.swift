@@ -7,7 +7,7 @@ import Calc3DShared
 final class ImageStore {
     typealias Kind = ImageKind
 
-    private let files: ImageFiles
+    let files: ImageFiles
     private let cache = NSCache<NSUUID, NSImage>()
 
     init(directory: URL? = nil) {
