@@ -28,6 +28,7 @@ struct ProposalsFlowTests {
         model.company.defaultValidityDays = 7
         model.company.defaultPaymentTerms = "À vista"
         model.company.nextProposalNumber = 42
+        model.saveCompany()  // a numeração segue o perfil salvo, como no Mac
         let draft = model.newProposalDraft()
         #expect(draft.validityDays == 7)
         #expect(draft.paymentTerms == "À vista")

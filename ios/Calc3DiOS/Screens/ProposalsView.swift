@@ -73,8 +73,25 @@ struct ProposalsView: View {
                 }
             }
         }
+        .onAppear(perform: consumePendingAction)
+        .onChange(of: model.pendingProposalAction) { _, _ in consumePendingAction() }
         .fullScreenCover(item: $editing) { target in
             NavigationStack { ProposalEditorView(draft: ProposalDraft(proposal: target.proposal)) }
+        }
+    }
+
+    /// Pedidos vindos do Início: criar um orçamento novo ou abrir um existente.
+    private func consumePendingAction() {
+        guard let action = model.pendingProposalAction else { return }
+        model.pendingProposalAction = nil
+        switch action {
+        case .new:
+            editing = ProposalEditorTarget(proposal: model.newProposalDraft())
+        case .open(let id):
+            if let proposal = model.proposals.first(where: { $0.id == id }) {
+                filter = proposal.status()
+                editing = ProposalEditorTarget(proposal: proposal)
+            }
         }
     }
 

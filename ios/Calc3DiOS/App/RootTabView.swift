@@ -7,7 +7,7 @@ struct RootTabView: View {
         // `-calc3d.initialTab N` abre direto na aba N (usado para conferir telas no simulador).
         @Bindable var model = model
         TabView(selection: $model.selectedTab) {
-            NavigationStack { PlaceholderScreen(title: "Início", systemImage: "house") }
+            NavigationStack { HomeView() }
                 .tabItem { Label("Início", systemImage: "house") }.tag(0)
             NavigationStack { CalculateView(calculator: model.calculator) }
                 .tabItem { Label("Calcular", systemImage: "function") }.tag(1)
