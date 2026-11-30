@@ -3,22 +3,41 @@ import Calc3DShared
 import SwiftUI
 import UIKit
 
-/// Ficha completa do rolo; cada alteração é gravada na hora.
+/// Ficha completa do rolo. Edita um rascunho: só grava ao tocar em Salvar (Cancelar descarta).
 struct FilamentDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     let filamentID: UUID
     @State private var confirmDelete = false
+    @State private var confirmDiscard = false
+    @State private var draft: Filament?
+    @State private var isDefault = false
+    @State private var initialIsDefault = false
+    @State private var toast: String?
 
-    private var binding: Binding<Filament>? {
-        guard let current = model.filaments.first(where: { $0.id == filamentID }) else { return nil }
-        return Binding(get: { model.filaments.first(where: { $0.id == filamentID }) ?? current },
-                       set: { model.saveFilament($0) })
+    private var saved: Filament? { model.filaments.first { $0.id == filamentID } }
+    private var hasChanges: Bool { draft != nil && (draft != saved || isDefault != initialIsDefault) }
+
+    private func load() {
+        draft = saved
+        isDefault = model.settings.defaultFilamentID == filamentID
+        initialIsDefault = isDefault
+    }
+
+    private func save() {
+        guard let draft else { return }
+        model.saveFilament(draft)
+        if isDefault != initialIsDefault || isDefault { model.setDefaultFilament(isDefault ? draft : nil) }
+        initialIsDefault = isDefault
+        KeyboardNavigator.dismiss()
+        toast = "Filamento salvo"
+        Task { try? await Task.sleep(for: .seconds(2.5)); toast = nil }
     }
 
     var body: some View {
-        if let filament = binding {
+        if draft != nil {
+            let filament = Binding<Filament>(get: { draft ?? Filament() }, set: { draft = $0 })
             let f = filament.wrappedValue
             Form {
                 Section("Identificação") {
@@ -43,9 +62,7 @@ struct FilamentDetailView: View {
                     LabeledContent("Preço por \(model.settings.weightUnit.bulkUnit.symbol)",
                                    value: Weight.pricePerBulkUnit(perGram: f.pricePerGram, unit: model.settings.weightUnit))
                     ProgressView(value: f.remainingFraction).tint(filamentColor(hex: f.colorHex))
-                    Toggle("Filamento padrão", isOn: Binding(
-                        get: { model.settings.defaultFilamentID == f.id },
-                        set: { model.setDefaultFilament($0 ? f : nil) }))
+                    Toggle("Filamento padrão", isOn: $isDefault)
                         .frame(minHeight: Theme.minTouch)
                 }
 
@@ -106,12 +123,37 @@ struct FilamentDetailView: View {
         .keyboardNavigation()
             .navigationTitle(f.displayName.isEmpty ? "Novo filamento" : f.displayName)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(hasChanges)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if hasChanges { Button("Cancelar") { confirmDiscard = true } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") { save() }.disabled(!hasChanges)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let toast {
+                    Label(toast, systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Theme.success, in: .capsule).padding(.top, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: toast)
+            .alert("Descartar alterações?", isPresented: $confirmDiscard) {
+                Button("Descartar", role: .destructive) { load(); dismiss() }
+                Button("Continuar editando", role: .cancel) {}
+            } message: { Text("As alterações deste filamento ainda não foram salvas.") }
             .alert("Excluir filamento?", isPresented: $confirmDelete) {
             Button("Cancelar", role: .cancel) {}
                 Button("Excluir", role: .destructive) { model.deleteFilament(f); dismiss() }
             } message: { Text("Peças já calculadas mantêm o preço usado na época.") }
-        } else {
+        } else if saved == nil {
             ContentUnavailableView("Filamento não encontrado", systemImage: "cylinder.split.1x2")
+        } else {
+            Color.clear.onAppear(perform: load)
         }
     }
 
