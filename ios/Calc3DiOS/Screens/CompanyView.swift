@@ -123,6 +123,7 @@ struct CompanyView: View {
         }
         .themedForm()
         .scrollDismissesKeyboard(.interactively)
+        .keyboardNavigation()
         .navigationTitle("Personalizar orçamento")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

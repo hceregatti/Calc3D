@@ -103,6 +103,7 @@ struct FilamentDetailView: View {
             }
             .themedForm()
             .scrollDismissesKeyboard(.interactively)
+        .keyboardNavigation()
             .navigationTitle(f.displayName.isEmpty ? "Novo filamento" : f.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Excluir filamento?", isPresented: $confirmDelete, titleVisibility: .visible) {

@@ -62,12 +62,6 @@ struct MaskedNumberInput: View {
             .monospacedDigit()
             .focused($isFocused)
             .frame(minHeight: Theme.minTouch)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("OK") { isFocused = false }
-                }
-            }
             .onAppear { text = display(value) }
             .onChange(of: value) { _, newValue in if !isFocused { text = display(newValue) } }
             .onChange(of: isFocused) { _, focused in if !focused { text = display(value) } }
