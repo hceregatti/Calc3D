@@ -36,7 +36,7 @@ struct PartsView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    NavigationLink(value: part.id) { PartRow(part: part) }
+                    NavigationLink { PartDetailView(partID: part.id) } label: { PartRow(part: part) }
                         .swipeActions {
                             Button("Excluir", role: .destructive) { pendingDeletion = part }
                         }
@@ -50,7 +50,6 @@ struct PartsView: View {
         .themedForm()
         .searchable(text: $search, prompt: "Buscar peça")
         .navigationTitle("Peças")
-        .navigationDestination(for: UUID.self) { id in PartDetailView(partID: id) }
         .alert("Orçamento atualizado", isPresented: Binding(
             get: { createdProposal != nil }, set: { if !$0 { createdProposal = nil } }),
             presenting: createdProposal

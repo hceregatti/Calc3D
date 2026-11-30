@@ -71,6 +71,17 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d.sharedtests
         ENABLE_TESTABILITY: YES
+  Calc3DiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Calc3DiOSUITests
+    dependencies:
+      - target: Calc3DiOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.hceregatti.calc3d.uitests
 schemes:
   Calc3DiOS:
     build:
@@ -78,7 +89,9 @@ schemes:
         Calc3DiOS: all
         Calc3DiOSTests: [test]
         Calc3DSharedTestsiOS: [test]
+        Calc3DiOSUITests: [test]
     test:
       targets:
         - Calc3DiOSTests
         - Calc3DSharedTestsiOS
+        - Calc3DiOSUITests

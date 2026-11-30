@@ -22,7 +22,6 @@ struct HomeView: View {
         }
         .background(Theme.bg)
         .navigationTitle("Calc3D")
-        .navigationDestination(for: UUID.self) { PartDetailView(partID: $0) }
     }
 
     private var quickActions: some View {
@@ -73,7 +72,9 @@ struct HomeView: View {
         RecentSection(title: "Peças recentes", emptyText: "Nenhuma peça salva ainda.", isEmpty: model.parts.isEmpty,
                       seeAll: { model.selectedTab = AppTab.parts.rawValue }) {
             ForEach(model.parts.prefix(5)) { part in
-                NavigationLink(value: part.id) {
+                NavigationLink {
+                    PartDetailView(partID: part.id)
+                } label: {
                     RecentRow(
                         title: part.job.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Peça sem nome" : part.job.name,
                         detail: part.savedAt.formatted(date: .abbreviated, time: .shortened),

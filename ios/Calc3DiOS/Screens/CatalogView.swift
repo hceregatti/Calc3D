@@ -47,16 +47,13 @@ struct CatalogView: View {
             }
             Section {
                 ForEach(visible) { file in
-                    NavigationLink(value: file.id) { CatalogRow(file: file) }
+                    NavigationLink { CatalogDetailView(file: file) } label: { CatalogRow(file: file) }
                 }
             }
         }
         .themedForm()
         .searchable(text: $search, prompt: "Buscar modelo")
         .refreshable { catalog.refresh() }
-        .navigationDestination(for: String.self) { id in
-            if let file = catalog.files.first(where: { $0.id == id }) { CatalogDetailView(file: file) }
-        }
         .overlay {
             if catalog.files.isEmpty {
                 ContentUnavailableView("Nenhum modelo", systemImage: "cube",
