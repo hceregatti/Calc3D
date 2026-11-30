@@ -265,6 +265,14 @@ final class AppModel {
         return part
     }
 
+    /// Salva a peça em cálculo no histórico e devolve o formulário ao padrão, pronto para a próxima.
+    @discardableResult
+    func saveCurrentPartAndReset() -> QuoteRecord {
+        let part = saveCurrentPart()
+        newJob()
+        return part
+    }
+
     func useFilament(_ filament: Filament?, in calc: PartCalculator? = nil) {
         let calc = calc ?? calculator
         calc.job.filamentID = filament?.id

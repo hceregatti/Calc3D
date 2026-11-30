@@ -74,6 +74,22 @@ struct CalculateFlowTests {
         #expect(model.proposals.count == 1)
     }
 
+    @Test func savingPartResetsTheFormToDefaults() {
+        let model = makeModel()
+        model.calculator.job.name = "Suporte"
+        model.calculator.job.partWeight = 321
+        model.calculator.job.marginPercent = 55
+        let saved = model.saveCurrentPartAndReset()
+        // A peça salva guarda os valores digitados...
+        #expect(model.parts.first?.id == saved.id)
+        #expect(model.parts.first?.job.name == "Suporte")
+        #expect(model.parts.first?.job.partWeight == 321)
+        // ...e o formulário volta ao padrão para a próxima peça.
+        #expect(model.calculator.job == PrintJob.defaults)
+        #expect(model.calculator.job.name.isEmpty)
+        #expect(model.parts.count == 1)
+    }
+
     @Test func jobSurvivesRelaunch() {
         let dir = FileManager.default.temporaryDirectory.appending(path: "calc-flow-\(UUID().uuidString)")
         let d = UserDefaults(suiteName: "calc-flow-\(UUID().uuidString)")!

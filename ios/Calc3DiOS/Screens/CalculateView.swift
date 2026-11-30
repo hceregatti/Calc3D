@@ -12,6 +12,9 @@ struct CalculateView: View {
     var forProposal: ((QuoteRecord, _ alsoSave: Bool) -> Void)?
     @State private var alsoSaveToHistory = true
     @State private var confirmSave = false
+    /// Aviso curto no topo (some sozinho).
+    @State private var toast: String?
+    @State private var scrollToTop = 0
     /// Com o teclado aberto a barra de preço some (só aparece com o teclado fechado).
     @State private var keyboardVisible = false
     @State private var showImporter = false
@@ -20,6 +23,34 @@ struct CalculateView: View {
     @State private var feedback: String?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content
+                .onChange(of: scrollToTop) { _, _ in withAnimation { proxy.scrollTo("calc-top", anchor: .top) } }
+        }
+        .overlay(alignment: .top) {
+            if let toast {
+                Label(toast, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Theme.success, in: .capsule)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: toast)
+    }
+
+    private func showToast(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if toast == text { toast = nil }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         @Bindable var calc = calculator
         let j = $calc.job
 
@@ -30,6 +61,7 @@ struct CalculateView: View {
                     TextField("Nome da peça ou pedido", text: j.name, prompt: Text("Ex.: Suporte de headset"))
                         .frame(minHeight: Theme.minTouch)
                 }
+                .id("calc-top")
                 Button {
                     showImporter = true
                 } label: {
@@ -99,9 +131,11 @@ struct CalculateView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .alert("Salvar peça?", isPresented: $confirmSave) {
             Button("Salvar") {
-                model.saveCurrentPart()
-                feedback = "Peça salva no histórico ✔"
+                model.saveCurrentPartAndReset()
+                feedback = nil
                 KeyboardNavigator.dismiss()
+                showToast("Peça salva no histórico")
+                scrollToTop += 1
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
