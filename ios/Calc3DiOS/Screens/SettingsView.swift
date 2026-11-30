@@ -111,6 +111,7 @@ struct SettingsView: View {
         }
         .themedForm()
         .scrollDismissesKeyboard(.interactively)
+        .keyboardNavigation()
         .navigationTitle("Parâmetros fixos")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

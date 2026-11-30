@@ -109,6 +109,7 @@ struct ProposalEditorView: View {
         }
         .themedForm()
         .scrollDismissesKeyboard(.interactively)
+        .keyboardNavigation()
         .navigationTitle(proposal.title.isEmpty ? "Novo orçamento" : proposal.title)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(draft.hasUnsavedChanges)

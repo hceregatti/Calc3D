@@ -84,6 +84,7 @@ struct CalculateView: View {
         }
         .themedForm()
         .scrollDismissesKeyboard(.interactively)
+        .keyboardNavigation()
         .navigationTitle(isForProposal ? "Peça para o orçamento" : "Calcular peça")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
