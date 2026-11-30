@@ -331,6 +331,7 @@ private struct ProposalItemEditor: View {
     let item: ProposalItem
     let draft: ProposalDraft
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -363,6 +364,7 @@ private struct ProposalItemEditor: View {
             }
         }
         .padding(.vertical, 6)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
             Task {
@@ -378,7 +380,7 @@ private struct ProposalItemEditor: View {
 
     private var photoSlot: some View {
         Menu {
-            PhotosPicker(selection: $photoItem, matching: .images) { Label("Escolher foto", systemImage: "photo.on.rectangle") }
+            Button { showPhotoPicker = true } label: { Label("Escolher foto", systemImage: "photo.on.rectangle") }
             if item.imageID != nil {
                 Button(role: .destructive) { draft.updateItem(item.id) { $0.imageID = nil } } label: {
                     Label("Remover foto", systemImage: "trash")
