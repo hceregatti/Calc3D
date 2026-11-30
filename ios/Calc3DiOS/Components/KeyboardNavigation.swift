@@ -40,6 +40,22 @@ enum KeyboardNavigator {
         }
     }
 
+    private static var tapToDismiss: TapToDismiss?
+
+    /// Instala (uma vez) um reconhecedor de toque na janela: tocar fora de um campo de digitação fecha o teclado.
+    /// Não cancela o toque, então botões e linhas continuam funcionando normalmente.
+    static func installTapToDismiss() {
+        guard tapToDismiss == nil,
+              let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        let handler = TapToDismiss()
+        let recognizer = UITapGestureRecognizer(target: handler, action: #selector(TapToDismiss.tapped))
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = handler
+        window.addGestureRecognizer(recognizer)
+        tapToDismiss = handler
+    }
+
     static func dismiss() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -53,13 +69,32 @@ enum KeyboardNavigator {
     }
 }
 
+/// Alvo do reconhecedor de toque: ignora toques dentro de campos de digitação.
+@MainActor
+private final class TapToDismiss: NSObject, UIGestureRecognizerDelegate {
+    @objc func tapped() { KeyboardNavigator.dismiss() }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var view = touch.view
+        while let current = view {
+            if current is UITextField || current is UITextView { return false }
+            view = current.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
 extension View {
-    /// Barra única acima do teclado (Anterior, Próximo, OK) e Return = próximo campo.
+    /// Barra única acima do teclado (Anterior, Próximo, OK), Return = próximo campo e toque fora fecha o teclado.
     /// Aplique UMA vez por tela (no Form), nunca em cada campo.
     func keyboardNavigation() -> some View {
         self
             .submitLabel(.next)
             .onSubmit { KeyboardNavigator.move(1) }
+            .onAppear { KeyboardNavigator.installTapToDismiss() }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Button { KeyboardNavigator.move(-1) } label: { Image(systemName: "chevron.up") }
