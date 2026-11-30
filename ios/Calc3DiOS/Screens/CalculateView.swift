@@ -12,6 +12,8 @@ struct CalculateView: View {
     var forProposal: ((QuoteRecord, _ alsoSave: Bool) -> Void)?
     @State private var alsoSaveToHistory = true
     @State private var confirmSave = false
+    /// Com o teclado aberto a barra de preço some (só aparece com o teclado fechado).
+    @State private var keyboardVisible = false
     @State private var showImporter = false
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
@@ -92,7 +94,9 @@ struct CalculateView: View {
                 Button { calculator.load(.defaults); feedback = nil } label: { Label("Nova peça", systemImage: "plus.circle") }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { priceBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !keyboardVisible { priceBar } }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .alert("Salvar peça?", isPresented: $confirmSave) {
             Button("Salvar") {
                 model.saveCurrentPart()
