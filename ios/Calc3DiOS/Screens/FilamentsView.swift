@@ -17,7 +17,9 @@ struct FilamentsView: View {
     var body: some View {
         List {
             ForEach(model.filaments) { filament in
-                NavigationLink(value: filament.id) {
+                NavigationLink {
+                    FilamentDetailView(filamentID: filament.id)
+                } label: {
                     HStack(spacing: 12) {
                         Circle().fill(filamentColor(hex: filament.colorHex))
                             .overlay(Circle().strokeBorder(Theme.border)).frame(width: 26, height: 26)
@@ -50,7 +52,6 @@ struct FilamentsView: View {
         }
         .themedForm()
         .navigationTitle("Filamentos")
-        .navigationDestination(for: UUID.self) { id in FilamentDetailView(filamentID: id) }
         .overlay {
             if model.filaments.isEmpty {
                 ContentUnavailableView {
