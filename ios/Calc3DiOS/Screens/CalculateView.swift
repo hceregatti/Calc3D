@@ -11,8 +11,7 @@ struct CalculateView: View {
     /// Se informado, a tela vira "para orçamento": o botão principal entrega a peça calculada.
     var forProposal: ((QuoteRecord, _ alsoSave: Bool) -> Void)?
     @State private var alsoSaveToHistory = true
-    /// Com o teclado aberto, as setas e o OK flutuam sobre a barra de preço: ela sobe para ficar acima deles.
-    @State private var keyboardVisible = false
+    @State private var confirmSave = false
     @State private var showImporter = false
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
@@ -94,6 +93,17 @@ struct CalculateView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { priceBar }
+        .confirmationDialog("Salvar peça?", isPresented: $confirmSave, titleVisibility: .visible) {
+            Button("Salvar") {
+                model.saveCurrentPart()
+                feedback = "Peça salva no histórico ✔"
+                KeyboardNavigator.dismiss()
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            let name = calculator.job.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            Text("\(name.isEmpty ? "A peça em cálculo" : "“\(name)”") será guardada no histórico com o preço de \(calculator.result.suggestedPrice.map(Currency.format) ?? "—").")
+        }
         .sheet(isPresented: $showImporter) {
             ModelImportPicker { urls in if let url = urls.first { calculator.importModel(from: url) } }
         }
@@ -175,10 +185,7 @@ struct CalculateView: View {
                 .buttonStyle(.primary)
                 .disabled(!canPrice)
             } else {
-            Button {
-                model.saveCurrentPart()
-                feedback = "Peça salva no histórico ✔"
-            } label: { Label("Salvar peça", systemImage: "bookmark.fill") }
+            Button { confirmSave = true } label: { Label("Salvar peça", systemImage: "bookmark.fill") }
                 .buttonStyle(.primary)
 
             Button {
@@ -225,8 +232,7 @@ struct CalculateView: View {
                 if let forProposal {
                     forProposal(calculator.snapshot, alsoSaveToHistory)
                 } else {
-                    model.saveCurrentPart()
-                    feedback = "Peça salva no histórico ✔"
+                    confirmSave = true
                 }
             }
             .buttonStyle(.primary)
@@ -234,11 +240,7 @@ struct CalculateView: View {
             .frame(width: 140)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .padding(.bottom, keyboardVisible ? 56 : 0)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
-        .animation(.easeOut(duration: 0.2), value: keyboardVisible)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
     }
 }
