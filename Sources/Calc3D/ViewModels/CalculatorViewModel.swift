@@ -1,5 +1,6 @@
 import AppKit
 import Calc3DCore
+import Calc3DShared
 import Observation
 import SwiftUI
 
@@ -158,7 +159,7 @@ final class CalculatorViewModel {
     var filaments: [Filament] {
         didSet {
             guard filaments != oldValue else { return }
-            filamentsStore.save(filaments)
+            filamentsStore.save(filaments); onLocalDataChange?()
             syncJobFilament()
             syncDefaultFilament()
         }
@@ -229,6 +230,49 @@ final class CalculatorViewModel {
         pruneImages()
     }
 
+    // MARK: - Sincronização
+
+    /// Chamado depois de cada gravação de dados sincronizáveis (peças, orçamentos, filamentos,
+    /// parâmetros, perfil). Não dispara enquanto uma sincronização aplica seu resultado.
+    @ObservationIgnored var onLocalDataChange: (() -> Void)?
+
+    /// Dados gravados (sem edições pendentes de parâmetros/perfil) que entram na sincronização.
+    var syncLocalData: LocalData {
+        LocalData(parts: quotes, proposals: proposals, filaments: filaments,
+                  settings: lastSavedSettings, company: lastSavedCompanyProfile)
+    }
+
+    /// Grava o resultado de uma sincronização nas stores e atualiza a tela. Edições pendentes de
+    /// parâmetros/perfil (ainda não salvas) são preservadas quando o campo sincronizado não mudou.
+    func applySyncedData(_ data: LocalData) {
+        let previousChange = onLocalDataChange
+        onLocalDataChange = nil
+        defer { onLocalDataChange = previousChange }
+
+        if data.parts != quotes {
+            quotes = data.parts
+            quotesStore.save(quotes)
+        }
+        if data.proposals != proposals {
+            proposals = data.proposals
+            proposalsStore.save(proposals)
+        }
+        if data.filaments != filaments { filaments = data.filaments }
+        if data.settings != lastSavedSettings {
+            let hadPending = settingsHaveUnsavedChanges
+            store.save(data.settings)
+            lastSavedSettings = data.settings
+            if !hadPending { settings = data.settings }
+        }
+        if data.company != lastSavedCompanyProfile {
+            let hadPending = companyHasUnsavedChanges
+            store.save(data.company)
+            lastSavedCompanyProfile = data.company
+            if !hadPending { companyProfile = data.company }
+        }
+        pruneImages()
+    }
+
     /// Começa uma nova impressão com os valores padrão, mantendo os parâmetros fixos.
     func newJob() {
         calculator.load(.defaults)
@@ -265,7 +309,7 @@ final class CalculatorViewModel {
         var saved = lastSavedSettings
         apply(&saved)
         if saved != lastSavedSettings {
-            store.save(saved)
+            store.save(saved); onLocalDataChange?()
             lastSavedSettings = saved
         }
         var current = settings
@@ -275,14 +319,14 @@ final class CalculatorViewModel {
 
     func saveSettings() {
         guard settingsHaveUnsavedChanges else { return }
-        store.save(settings)
+        store.save(settings); onLocalDataChange?()
         lastSavedSettings = settings
         settingsFeedback = "Parâmetros salvos ✔"
     }
 
     func saveCompanyProfile() {
         guard companyHasUnsavedChanges else { return }
-        store.save(companyProfile)
+        store.save(companyProfile); onLocalDataChange?()
         lastSavedCompanyProfile = companyProfile
         companyFeedback = "Dados salvos ✔"
         pruneImages()
@@ -376,14 +420,14 @@ final class CalculatorViewModel {
     func saveQuote() {
         let quote = QuoteRecord(job: job, settings: settings, result: result)
         quotes.insert(quote, at: 0)
-        quotesStore.save(quotes)
+        quotesStore.save(quotes); onLocalDataChange?()
         selectedQuoteIDs = [quote.id]
         showQuoteFeedback("Peça salva no histórico ✔")
     }
 
     func deleteQuote(_ quote: QuoteRecord) {
         quotes.removeAll { $0.id == quote.id }
-        quotesStore.save(quotes)
+        quotesStore.save(quotes); onLocalDataChange?()
         selectedQuoteIDs.remove(quote.id)
         pruneImages()
     }
@@ -414,7 +458,7 @@ final class CalculatorViewModel {
             settings: quote.settings,
             result: quote.result
         )
-        quotesStore.save(quotes)
+        quotesStore.save(quotes); onLocalDataChange?()
         quoteNameDraftID = quote.id
         quoteNameDraft = name
     }
@@ -431,7 +475,7 @@ final class CalculatorViewModel {
             proposals.insert(proposal, at: 0)
         }
         proposals.sort { $0.updatedAt > $1.updatedAt }
-        proposalsStore.save(proposals)
+        proposalsStore.save(proposals); onLocalDataChange?()
         selectedProposalID = proposal.id
         proposalFilter = proposal.status()
     }
@@ -441,7 +485,7 @@ final class CalculatorViewModel {
         let number = max(lastSavedCompanyProfile.nextProposalNumber, 1)
         let wasInSync = companyProfile.nextProposalNumber == lastSavedCompanyProfile.nextProposalNumber
         lastSavedCompanyProfile.nextProposalNumber = number + 1
-        store.save(lastSavedCompanyProfile)
+        store.save(lastSavedCompanyProfile); onLocalDataChange?()
         if wasInSync {
             companyProfile.nextProposalNumber = number + 1
         }
@@ -582,7 +626,7 @@ final class CalculatorViewModel {
         let quote = partDraft.snapshot
         if partDraftSavesToHistory {
             quotes.insert(quote, at: 0)
-            quotesStore.save(quotes)
+            quotesStore.save(quotes); onLocalDataChange?()
         }
         addQuotesToDraft([quote])
         self.partDraft = nil
@@ -650,7 +694,7 @@ final class CalculatorViewModel {
 
     func deleteProposal(_ proposal: ProposalRecord) {
         proposals.removeAll { $0.id == proposal.id }
-        proposalsStore.save(proposals)
+        proposalsStore.save(proposals); onLocalDataChange?()
         if selectedProposalID == proposal.id {
             selectedProposalID = proposals.first?.id
         }
@@ -665,7 +709,7 @@ final class CalculatorViewModel {
     /// Guarda uma cópia de peça (ex.: vinda do catálogo) no histórico.
     func addQuoteToHistory(_ quote: QuoteRecord) {
         quotes.insert(quote, at: 0)
-        quotesStore.save(quotes)
+        quotesStore.save(quotes); onLocalDataChange?()
         selectedQuoteIDs = [quote.id]
     }
 

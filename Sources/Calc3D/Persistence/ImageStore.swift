@@ -1,23 +1,17 @@
 import AppKit
-import ImageIO
-import UniformTypeIdentifiers
+import Calc3DShared
 
 /// Guarda logos e fotos de produtos em disco (Application Support), já redimensionados.
+/// Camada fina sobre `ImageFiles` (Calc3DShared) que adiciona `NSImage`, cache e o seletor de arquivos.
 @MainActor
 final class ImageStore {
-    enum Kind {
-        case product
-        case logo
+    typealias Kind = ImageKind
 
-        var maxPixelSize: Int { self == .logo ? 800 : 1200 }
-    }
-
-    private let directory: URL
+    let files: ImageFiles
     private let cache = NSCache<NSUUID, NSImage>()
 
     init(directory: URL? = nil) {
-        self.directory = directory ?? Self.defaultDirectory
-        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+        files = ImageFiles(directory: directory ?? Self.defaultDirectory)
     }
 
     static var defaultDirectory: URL {
@@ -28,49 +22,21 @@ final class ImageStore {
 
     /// Importa uma imagem de arquivo, reduzindo o tamanho para não pesar o app nem o PDF.
     func importImage(from url: URL, kind: Kind) -> UUID? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: kind.maxPixelSize,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-
-        // Mantém PNG quando há transparência (logos); JPEG para fotos.
-        let hasAlpha: Bool = switch image.alphaInfo {
-        case .none, .noneSkipFirst, .noneSkipLast: false
-        default: true
-        }
-        let type: UTType = (kind == .logo || hasAlpha) ? .png : .jpeg
-
-        let id = UUID()
-        guard let destination = CGImageDestinationCreateWithURL(
-            fileURL(for: id) as CFURL, type.identifier as CFString, 1, nil
-        ) else { return nil }
-        let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.85]
-        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? id : nil
+        files.importImage(from: url, kind: kind)
     }
 
     func image(for id: UUID?) -> NSImage? {
         guard let id else { return nil }
         if let cached = cache.object(forKey: id as NSUUID) { return cached }
-        guard let data = try? Data(contentsOf: fileURL(for: id)), let image = NSImage(data: data) else { return nil }
+        guard let data = files.data(for: id), let image = NSImage(data: data) else { return nil }
         cache.setObject(image, forKey: id as NSUUID)
         return image
     }
 
     /// Remove arquivos que não são mais usados por nenhum orçamento nem pelo perfil.
     func prune(keeping ids: Set<UUID>) {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        else { return }
-        for file in files {
-            guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
-                  !ids.contains(id)
-            else { continue }
-            try? FileManager.default.removeItem(at: file)
-            cache.removeObject(forKey: id as NSUUID)
-        }
+        for id in files.allIDs().subtracting(ids) { cache.removeObject(forKey: id as NSUUID) }
+        files.prune(keeping: ids)
     }
 
     /// Abre o seletor de arquivos e importa a imagem escolhida.
@@ -82,10 +48,6 @@ final class ImageStore {
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         return importImage(from: url, kind: kind)
-    }
-
-    private func fileURL(for id: UUID) -> URL {
-        directory.appending(path: "\(id.uuidString).img")
     }
 }
 

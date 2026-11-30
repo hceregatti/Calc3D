@@ -1,6 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 import Calc3DCore
+import Calc3DShared
 
 /// O que foi possível ler de um modelo do catálogo.
 enum CatalogFileInfo {

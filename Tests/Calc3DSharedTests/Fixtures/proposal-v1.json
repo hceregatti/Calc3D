@@ -1,0 +1,41 @@
+{
+  "createdAt" : 780000000,
+  "customerAddress" : "Rua Exemplo, 1",
+  "customerContact" : "(11) 90000-0000",
+  "customerDocument" : "000.000.000-00",
+  "customerName" : "Cliente Exemplo",
+  "deliveryTime" : "7 dias",
+  "discountCents" : 1000,
+  "id" : "55555555-5555-5555-5555-555555555555",
+  "items" : [
+    {
+      "details" : "PLA preto",
+      "filamentID" : "11111111-1111-1111-1111-111111111111",
+      "filamentName" : "PLA Preto",
+      "gramsPerUnit" : 42,
+      "id" : "22222222-2222-2222-2222-222222222222",
+      "name" : "Suporte de fone",
+      "quantity" : 3,
+      "sourceQuoteID" : "33333333-3333-3333-3333-333333333333",
+      "unitPriceCents" : 2550
+    },
+    {
+      "details" : "",
+      "id" : "44444444-4444-4444-4444-444444444444",
+      "name" : "Chaveiro",
+      "quantity" : 10,
+      "unitPriceCents" : 490
+    }
+  ],
+  "notes" : "Obs",
+  "number" : 7,
+  "paymentTerms" : "Pix",
+  "saleConfirmedAt" : 780172800,
+  "shippingCents" : 1250,
+  "stockDeductions" : [
+
+  ],
+  "title" : "Pedido exemplo",
+  "updatedAt" : 780086400,
+  "validityDays" : 15
+}
