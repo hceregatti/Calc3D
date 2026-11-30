@@ -55,6 +55,8 @@ public struct FolderCatalogStore: Sendable {
         let rootPath = root.standardizedFileURL.path
         for case let url as URL in walker {
             let name = url.lastPathComponent
+            // A pasta de sincronização do app só tem JSON e fotos: nunca é catálogo.
+            if name == "Calc3D-Sync" { walker.skipDescendants(); continue }
             if name.hasPrefix("."), name.hasSuffix(".icloud") {
                 let real = String(name.dropFirst().dropLast(".icloud".count))
                 guard CatalogFile.supportedExtensions.contains((real as NSString).pathExtension.lowercased()) else { continue }

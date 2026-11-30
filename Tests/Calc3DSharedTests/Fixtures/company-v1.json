@@ -1,0 +1,19 @@
+{
+  "accentHex" : "#1E6FD9",
+  "address" : "",
+  "companyName" : "Empresa Exemplo",
+  "defaultDeliveryTime" : "Até 7 dias úteis após a aprovação.",
+  "defaultNotes" : "",
+  "defaultPaymentTerms" : "Pix, cartão de crédito ou boleto. 50% de entrada e 50% na entrega.",
+  "defaultValidityDays" : 15,
+  "document" : "00.000.000\/0001-00",
+  "email" : "contato@exemplo.com",
+  "footerText" : "Obrigado pela preferência!",
+  "instagram" : "",
+  "nextProposalNumber" : 8,
+  "phone" : "(11) 3000-0000",
+  "responsibleName" : "Fulano",
+  "showProductPhotos" : true,
+  "website" : "",
+  "whatsapp" : ""
+}

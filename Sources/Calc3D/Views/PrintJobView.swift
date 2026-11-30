@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Tela de cada impressão: dados da peça à esquerda e resultado à direita.

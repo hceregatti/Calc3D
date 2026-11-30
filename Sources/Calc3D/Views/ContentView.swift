@@ -1,3 +1,4 @@
+import Calc3DShared
 import AppKit
 import SwiftUI
 
@@ -5,6 +6,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(CalculatorViewModel.self) private var model
     @Environment(UpdateChecker.self) private var updater
+    @Environment(MacSyncController.self) private var sync
 
     var body: some View {
         @Bindable var model = model
@@ -69,8 +71,12 @@ struct ContentView: View {
         .preferredColorScheme(model.appearance.colorScheme)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshCatalogIfConfigured()
+            Task { await sync.syncNow() }
         }
-        .task { model.refreshCatalogIfConfigured() }
+        .task {
+            model.refreshCatalogIfConfigured()
+            await sync.syncNow()
+        }
         .sheet(isPresented: Binding(
             get: { updater.isPresented },
             set: { if !$0 { updater.dismiss() } }

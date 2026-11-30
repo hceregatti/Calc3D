@@ -1,48 +1,41 @@
 import AppKit
+import Calc3DShared
 import SwiftUI
 
 /// Tokens do design system Calc3D (neutro / minimalista), os mesmos da versão web
 /// em `web/src/design-system.css`. Cada cor tem variante clara e escura.
 enum Theme {
     // Paleta base
-    static let ink = adaptive(light: 0x1C1C1A, dark: 0xF2F1EE)
-    static let ink2 = adaptive(light: 0x3A3A37, dark: 0xD6D5D0)
-    static let muted = adaptive(light: 0x6B6A66, dark: 0x9D9C97)
-    static let border = adaptive(light: 0xE7E6E2, dark: 0x34342F)
-    static let divider = adaptive(light: 0xEFEEEB, dark: 0x2B2B27)
-    static let fill = adaptive(light: 0xEFEEEB, dark: 0x2B2B27)
-    static let active = adaptive(light: 0xE9E8E4, dark: 0x34342F)
-    static let bg = adaptive(light: 0xF6F6F4, dark: 0x161614)
-    static let surface = adaptive(light: 0xFFFFFF, dark: 0x1F1F1C)
+    static let ink = adaptive(ThemeTokens.ink)
+    static let ink2 = adaptive(ThemeTokens.ink2)
+    static let muted = adaptive(ThemeTokens.muted)
+    static let border = adaptive(ThemeTokens.border)
+    static let divider = adaptive(ThemeTokens.divider)
+    static let fill = adaptive(ThemeTokens.fill)
+    static let active = adaptive(ThemeTokens.active)
+    static let bg = adaptive(ThemeTokens.bg)
+    static let surface = adaptive(ThemeTokens.surface)
 
     // Cor de destaque (terracota) e o texto sobre ela
-    static let accent = adaptive(light: 0xC2410C, dark: 0xF2784B)
-    static let onAccent = adaptive(light: 0xFFFFFF, dark: 0x161614)
+    static let accent = adaptive(ThemeTokens.accent)
+    static let onAccent = adaptive(ThemeTokens.onAccent)
 
     // Estados (discretos)
-    static let danger = adaptive(light: 0x8A2B22, dark: 0xE8867C)
-    static let warn = adaptive(light: 0x8A5A12, dark: 0xE0B067)
-    static let success = adaptive(light: 0x2F5D3A, dark: 0x8FC39B)
+    static let danger = adaptive(ThemeTokens.danger)
+    static let warn = adaptive(ThemeTokens.warn)
+    static let success = adaptive(ThemeTokens.success)
 
     /// Cores categóricas dos gráficos, distintas entre si (uma por categoria de custo).
-    static let chart: [Color] = [
-        adaptive(light: 0x2F6FDB, dark: 0x6EA4F5),
-        adaptive(light: 0x38A6E8, dark: 0x7CC4F2),
-        adaptive(light: 0x1A9E8F, dark: 0x4FC7B8),
-        adaptive(light: 0x7A4FD1, dark: 0xA98AF0),
-        adaptive(light: 0xC9A21A, dark: 0xE5C75A),
-        adaptive(light: 0xD6403A, dark: 0xF0766F),
-        adaptive(light: 0x3F9E3F, dark: 0x7FCF7F),
-        adaptive(light: 0xD1479B, dark: 0xEE86C4),
-    ]
+    static let chart: [Color] = ThemeTokens.chart.map { adaptive($0) }
 
     // Raios
-    static let radiusSm: CGFloat = 8
-    static let radiusMd: CGFloat = 10
-    static let radiusLg: CGFloat = 16
+    static let radiusSm: CGFloat = CGFloat(ThemeTokens.radiusSm)
+    static let radiusMd: CGFloat = CGFloat(ThemeTokens.radiusMd)
+    static let radiusLg: CGFloat = CGFloat(ThemeTokens.radiusLg)
 
-    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
+    private static func adaptive(_ token: ThemeColor) -> Color {
+        let (light, dark) = (token.light, token.dark)
+        return Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             return rgb(isDark ? dark : light)
         })

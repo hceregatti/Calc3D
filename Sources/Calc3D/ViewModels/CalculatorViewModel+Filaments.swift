@@ -1,5 +1,6 @@
 import AppKit
 import Calc3DCore
+import Calc3DShared
 
 extension CalculatorViewModel {
     func filament(withID id: UUID?) -> Filament? {
