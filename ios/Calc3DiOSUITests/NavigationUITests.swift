@@ -17,8 +17,30 @@ final class NavigationUITests: XCTestCase {
         let row = app.cells.firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "filamento criado não apareceu na lista")
         row.tap()
-        XCTAssertTrue(app.navigationBars["PLA"].waitForExistence(timeout: 5),
+        // A ficha tem o botão Salvar (a lista não tem); não depende do nome do filamento, que outros testes mudam.
+        XCTAssertTrue(app.buttons["Salvar"].waitForExistence(timeout: 5),
                       "tocar no filamento não abriu a ficha\n\(app.debugDescription)")
+    }
+
+    func testFilamentEditNeedsExplicitSave() {
+        let app = launch(tab: 4)
+        app.staticTexts["Filamentos"].firstMatch.tap()
+        app.buttons["Novo filamento"].tap()
+        app.cells.firstMatch.tap()
+        let save = app.buttons["Salvar"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5), "a ficha do filamento não tem botão Salvar")
+        XCTAssertFalse(save.isEnabled, "Salvar deveria estar desabilitado sem alterações")
+        let brand = app.textFields.firstMatch  // primeiro campo da ficha: Marca
+        XCTAssertTrue(brand.waitForExistence(timeout: 5))
+        brand.tap()
+        brand.typeText("MarcaTeste")
+        app.staticTexts["Identificação"].firstMatch.tap()  // toque fora fecha o teclado
+        XCTAssertTrue(save.isEnabled, "Salvar deveria habilitar depois de editar")
+        save.tap()
+        XCTAssertFalse(save.isEnabled, "Salvar deveria desabilitar depois de salvar")
+        app.navigationBars.buttons.firstMatch.tap()  // volta para a lista
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'MarcaTeste'")).firstMatch
+            .waitForExistence(timeout: 5), "a lista não mostra o filamento salvo")
     }
 
     func testTappingASavedPartOpensItsDetail() {
