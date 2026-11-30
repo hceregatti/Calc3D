@@ -119,7 +119,8 @@ struct SettingsView: View {
                 Button("Salvar") { model.saveSettings() }.disabled(!model.settingsHaveUnsavedChanges)
             }
         }
-        .confirmationDialog("Restaurar padrões?", isPresented: $confirmReset, titleVisibility: .visible) {
+        .alert("Restaurar padrões?", isPresented: $confirmReset) {
+            Button("Cancelar", role: .cancel) {}
             Button("Restaurar", role: .destructive) { model.resetSettings() }
         } message: { Text("Volta todos os parâmetros aos valores padrão (moeda e unidade de peso ficam). Toque em Salvar para valer.") }
     }

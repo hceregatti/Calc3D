@@ -82,10 +82,11 @@ struct PartsView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if selecting { selectionBar }
         }
-        .confirmationDialog("Excluir peça?", isPresented: Binding(
+        .alert("Excluir peça?", isPresented: Binding(
             get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
-            titleVisibility: .visible, presenting: pendingDeletion
+            presenting: pendingDeletion
         ) { part in
+            Button("Cancelar", role: .cancel) {}
             Button("Excluir", role: .destructive) { model.deletePart(part); selection.remove(part.id) }
         } message: { part in
             let name = part.job.name.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -123,11 +123,17 @@ struct ProposalEditorView: View {
         }
         .onChange(of: proposal.items.compactMap(\.imageID)) { _, ids in model.protectedImageIDs = Set(ids) }
         .onAppear { model.protectedImageIDs = Set(proposal.items.compactMap(\.imageID)) }
-        .confirmationDialog("Descartar alterações?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .alert("Confirmar venda", isPresented: $confirmSaleDialog) {
+            Button("Confirmar e dar baixa no estoque") { confirmSale(deduct: true) }
+            Button("Confirmar sem dar baixa") { confirmSale(deduct: false) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { Text("Dar baixa desconta o filamento deste orçamento do peso restante dos rolos.") }
+        .alert("Descartar alterações?", isPresented: $confirmDiscard) {
             Button("Descartar", role: .destructive) { close() }
             Button("Continuar editando", role: .cancel) {}
         } message: { Text("As alterações deste orçamento ainda não foram salvas.") }
-        .confirmationDialog("Excluir orçamento?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Excluir orçamento?", isPresented: $confirmDelete) {
+            Button("Cancelar", role: .cancel) {}
             Button("Excluir", role: .destructive) {
                 if let saved = savedRecord { model.deleteProposal(saved) }
                 close()
@@ -198,11 +204,6 @@ struct ProposalEditorView: View {
             Label("Confirmar venda", systemImage: "checkmark.seal.fill").frame(minHeight: Theme.minTouch, alignment: .leading)
         }
         .disabled(blocked)
-        .confirmationDialog("Confirmar venda", isPresented: $confirmSaleDialog, titleVisibility: .visible) {
-            Button("Confirmar e dar baixa no estoque") { confirmSale(deduct: true) }
-            Button("Confirmar sem dar baixa") { confirmSale(deduct: false) }
-            Button("Cancelar", role: .cancel) {}
-        } message: { Text("Dar baixa desconta o filamento deste orçamento do peso restante dos rolos.") }
     }
 
     private func confirmSale(deduct: Bool) {
