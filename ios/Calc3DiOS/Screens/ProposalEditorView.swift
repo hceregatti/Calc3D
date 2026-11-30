@@ -169,30 +169,38 @@ struct ProposalEditorView: View {
         return Section {
             switch proposal.status() {
             case .waiting:
-                LabeledContent("Situação") {
-                    Label(waitingText, systemImage: ProposalStatus.waiting.systemImage).foregroundStyle(Theme.ink2)
-                }
+                statusRow(waitingText, ProposalStatus.waiting.systemImage, Theme.ink2)
                 saleButton(blocked: blocked)
             case .expired:
-                LabeledContent("Situação") {
-                    Label("Vencido em \(proposal.validUntil?.formatted(date: .abbreviated, time: .omitted) ?? "—")",
-                          systemImage: ProposalStatus.expired.systemImage).foregroundStyle(Theme.danger)
-                }
+                statusRow("Vencido em \(proposal.validUntil?.formatted(date: .abbreviated, time: .omitted) ?? "—")", ProposalStatus.expired.systemImage, Theme.danger)
                 saleButton(blocked: blocked)
                 Button { if let r = model.renewProposal(proposal) { draft.markSaved(r) } } label: {
                     Label("Renovar validade", systemImage: "arrow.clockwise").frame(minHeight: Theme.minTouch, alignment: .leading)
                 }
                 .disabled(blocked)
             case .sold:
-                LabeledContent("Situação") {
-                    Label("Venda confirmada em \((proposal.saleConfirmedAt ?? proposal.updatedAt).formatted(date: .abbreviated, time: .shortened))",
-                          systemImage: ProposalStatus.sold.systemImage).foregroundStyle(Theme.success)
-                }
+                statusRow("Venda confirmada em \((proposal.saleConfirmedAt ?? proposal.updatedAt).formatted(date: .abbreviated, time: .shortened))", ProposalStatus.sold.systemImage, Theme.success)
                 Button("Desfazer venda") { if let r = model.reopenProposal(proposal) { draft.markSaved(r) } }
                     .disabled(blocked).frame(minHeight: Theme.minTouch)
             }
             if blocked { Text("Salve as alterações para mudar a situação.").font(.footnote).foregroundStyle(Theme.muted) }
         }
+    }
+
+    /// Linha da situação: rótulo à esquerda e o estado (ícone + texto) à direita. Não usa `LabeledContent` com `Label`,
+    /// que fazia a linha crescer até quase a altura da tela no iOS.
+    private func statusRow(_ text: String, _ systemImage: String, _ color: Color) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("Situação")
+            Spacer(minLength: 8)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: systemImage)
+                Text(text).multilineTextAlignment(.trailing)
+            }
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minHeight: Theme.minTouch)
     }
 
     private func saleButton(blocked: Bool) -> some View {
