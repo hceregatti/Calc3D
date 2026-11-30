@@ -43,6 +43,30 @@ final class NavigationUITests: XCTestCase {
             .waitForExistence(timeout: 5), "a lista não mostra o filamento salvo")
     }
 
+    func testChoosingFromLibraryOpensThePhotoPicker() {
+        let app = launch(tab: 1)
+        let slot = app.buttons["Foto da peça"]
+        XCTAssertTrue(slot.waitForExistence(timeout: 5), "quadro da foto não apareceu")
+        slot.tap()
+        let choose = app.buttons["Escolher da biblioteca"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), "menu da foto não mostrou 'Escolher da biblioteca'")
+        choose.tap()
+        // O seletor de fotos do sistema roda fora do app: aparece como uma folha com Cancelar/Cancel e "Fotos"/"Photos".
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancelar','Cancel'}")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 8),
+                      "o seletor de fotos não abriu\n\(app.debugDescription)")
+    }
+
+    func testChoosingTheLogoOpensThePhotoPicker() {
+        let app = launch(tab: 4)
+        app.staticTexts["Personalizar orçamento"].firstMatch.tap()
+        let choose = app.buttons["Escolher logo…"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), "botão 'Escolher logo…' não apareceu")
+        choose.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancelar','Cancel'}")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 8), "o seletor de fotos do logo não abriu\n\(app.debugDescription)")
+    }
+
     func testTappingASavedPartOpensItsDetail() {
         let app = launch(tab: 1)
         // Salva uma peça pela tela Calcular (barra de preço + confirmação).

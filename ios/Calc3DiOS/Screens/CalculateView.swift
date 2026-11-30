@@ -20,6 +20,7 @@ struct CalculateView: View {
     @State private var showImporter = false
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
     @State private var feedback: String?
 
     var body: some View {
@@ -148,6 +149,8 @@ struct CalculateView: View {
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { model.setPartPhoto($0, in: calculator) }.ignoresSafeArea()
         }
+        // Fora do Menu: um PhotosPicker dentro do Menu não abre (o menu fecha e leva o seletor junto).
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task {
@@ -161,7 +164,7 @@ struct CalculateView: View {
 
     private var photoSlot: some View {
         Menu {
-            PhotosPicker(selection: $photoItem, matching: .images) { Label("Escolher da biblioteca", systemImage: "photo.on.rectangle") }
+            Button { showPhotoPicker = true } label: { Label("Escolher da biblioteca", systemImage: "photo.on.rectangle") }
             if CameraPicker.isAvailable {
                 Button { showCamera = true } label: { Label("Tirar foto", systemImage: "camera") }
             }
