@@ -7,7 +7,7 @@ struct PartsView: View {
     @Environment(AppModel.self) private var model
     @State private var search = ""
     @State private var selection = Set<UUID>()
-    @State private var editMode: EditMode = .inactive
+    @State private var selecting = false
     @State private var pendingDeletion: QuoteRecord?
     @State private var createdProposal: ProposalRecord?
 
@@ -19,19 +19,34 @@ struct PartsView: View {
     private var selected: [QuoteRecord] { model.parts.filter { selection.contains($0.id) } }
 
     var body: some View {
-        List(selection: $selection) {
+        List {
             ForEach(visible) { part in
-                NavigationLink(value: part.id) { PartRow(part: part) }
-                    .swipeActions {
-                        Button("Excluir", role: .destructive) { pendingDeletion = part }
+                if selecting {
+                    // Modo "Selecionar": tocar marca/desmarca (seleção própria, sem conflito com a navegação).
+                    Button {
+                        if selection.contains(part.id) { selection.remove(part.id) } else { selection.insert(part.id) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: selection.contains(part.id) ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(selection.contains(part.id) ? Theme.accent : Theme.muted)
+                            PartRow(part: part)
+                        }
+                        .contentShape(.rect)
                     }
-                    .contextMenu {
-                        Button { model.useQuoteAsBase(part) } label: { Label("Usar como base", systemImage: "arrow.uturn.backward") }
-                        AddPartsMenu(parts: [part]) { createdProposal = $0 }
-                    }
+                    .buttonStyle(.plain)
+                } else {
+                    NavigationLink(value: part.id) { PartRow(part: part) }
+                        .swipeActions {
+                            Button("Excluir", role: .destructive) { pendingDeletion = part }
+                        }
+                        .contextMenu {
+                            Button { model.useQuoteAsBase(part) } label: { Label("Usar como base", systemImage: "arrow.uturn.backward") }
+                            AddPartsMenu(parts: [part]) { createdProposal = $0 }
+                        }
+                }
             }
         }
-        .environment(\.editMode, $editMode)
         .themedForm()
         .searchable(text: $search, prompt: "Buscar peça")
         .navigationTitle("Peças")
@@ -55,17 +70,17 @@ struct PartsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(editMode.isEditing ? "Concluir" : "Selecionar") {
+                Button(selecting ? "Concluir" : "Selecionar") {
                     withAnimation {
-                        editMode = editMode.isEditing ? .inactive : .active
-                        if !editMode.isEditing { selection = [] }
+                        selecting.toggle()
+                        if !selecting { selection = [] }
                     }
                 }
                 .disabled(model.parts.isEmpty)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editMode.isEditing { selectionBar }
+            if selecting { selectionBar }
         }
         .confirmationDialog("Excluir peça?", isPresented: Binding(
             get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
@@ -83,11 +98,11 @@ struct PartsView: View {
         return HStack(spacing: 10) {
             Button {
                 createdProposal = model.addParts(selected, toProposal: nil)
-                editMode = .inactive; selection = []
+                selecting = false; selection = []
             } label: { Label("Gerar orçamento (\(priced.count))", systemImage: "doc.badge.plus") }
                 .buttonStyle(.primary)
                 .disabled(priced.isEmpty)
-            AddPartsMenu(parts: selected) { createdProposal = $0; editMode = .inactive; selection = [] }
+            AddPartsMenu(parts: selected) { createdProposal = $0; selecting = false; selection = [] }
                 .frame(minHeight: Theme.minTouch)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)

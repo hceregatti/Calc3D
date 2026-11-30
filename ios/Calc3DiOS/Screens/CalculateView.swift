@@ -11,6 +11,8 @@ struct CalculateView: View {
     /// Se informado, a tela vira "para orçamento": o botão principal entrega a peça calculada.
     var forProposal: ((QuoteRecord, _ alsoSave: Bool) -> Void)?
     @State private var alsoSaveToHistory = true
+    /// Com o teclado aberto, as setas e o OK flutuam sobre a barra de preço: ela sobe para ficar acima deles.
+    @State private var keyboardVisible = false
     @State private var showImporter = false
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
@@ -232,7 +234,11 @@ struct CalculateView: View {
             .frame(width: 140)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.bottom, keyboardVisible ? 56 : 0)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+        .animation(.easeOut(duration: 0.2), value: keyboardVisible)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
     }
 }
