@@ -71,7 +71,8 @@ struct PartDetailView: View {
             .themedForm()
             .navigationTitle(part.job.name.isEmpty ? "Peça" : part.job.name)
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Excluir peça?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .alert("Excluir peça?", isPresented: $confirmDelete) {
+            Button("Cancelar", role: .cancel) {}
                 Button("Excluir", role: .destructive) { model.deletePart(part); dismiss() }
             } message: { Text("Orçamentos já criados não mudam.") }
         } else {

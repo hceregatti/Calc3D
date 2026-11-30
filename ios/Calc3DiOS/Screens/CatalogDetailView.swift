@@ -114,7 +114,8 @@ struct CatalogDetailView: View {
         .navigationTitle(file.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { catalog.loadInfo(file); catalog.loadThumbnail(file) }
-        .confirmationDialog("Excluir modelo?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .alert("Excluir modelo?", isPresented: $confirmDelete) {
+            Button("Cancelar", role: .cancel) {}
             Button("Excluir", role: .destructive) { catalog.delete(file); dismiss() }
         } message: { Text("Como a pasta é compartilhada, o arquivo some para todos que a usam.") }
         .sheet(item: Binding(get: { exportURL.map(URLItem.init) }, set: { if $0 == nil { exportURL = nil } })) { item in

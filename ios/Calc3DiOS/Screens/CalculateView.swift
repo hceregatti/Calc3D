@@ -93,7 +93,7 @@ struct CalculateView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { priceBar }
-        .confirmationDialog("Salvar peça?", isPresented: $confirmSave, titleVisibility: .visible) {
+        .alert("Salvar peça?", isPresented: $confirmSave) {
             Button("Salvar") {
                 model.saveCurrentPart()
                 feedback = "Peça salva no histórico ✔"

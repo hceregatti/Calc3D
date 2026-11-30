@@ -65,10 +65,11 @@ struct FilamentsView: View {
                 Button { model.saveFilament(Filament(material: .pla)) } label: { Label("Novo filamento", systemImage: "plus") }
             }
         }
-        .confirmationDialog("Excluir filamento?", isPresented: Binding(
+        .alert("Excluir filamento?", isPresented: Binding(
             get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
-            titleVisibility: .visible, presenting: pendingDeletion
+            presenting: pendingDeletion
         ) { filament in
+            Button("Cancelar", role: .cancel) {}
             Button("Excluir", role: .destructive) { model.deleteFilament(filament) }
         } message: { _ in Text("Peças já calculadas mantêm o preço usado na época.") }
     }

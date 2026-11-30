@@ -106,7 +106,8 @@ struct FilamentDetailView: View {
         .keyboardNavigation()
             .navigationTitle(f.displayName.isEmpty ? "Novo filamento" : f.displayName)
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("Excluir filamento?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .alert("Excluir filamento?", isPresented: $confirmDelete) {
+            Button("Cancelar", role: .cancel) {}
                 Button("Excluir", role: .destructive) { model.deleteFilament(f); dismiss() }
             } message: { Text("Peças já calculadas mantêm o preço usado na época.") }
         } else {
