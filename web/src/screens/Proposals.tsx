@@ -1,4 +1,4 @@
-import { ArrowDownCircle, BadgeCheck, Box, CheckCircle2, Clock, Cylinder, RefreshCw, Undo2, XCircle, FileText, Layers, PlusCircle, Printer, Plus, Search, Trash2 } from 'lucide-react'
+import { ArrowDownCircle, BadgeCheck, Box, CheckCircle2, Clock, Cylinder, RefreshCw, Undo2, XCircle, FileText, Layers, PlusCircle, Printer, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { money, calculate, canPrice, defaultJob, type PrintJob } from '../core/calculator'
 import { cpfCnpjMask, currencySymbol, phoneMask } from '../core/format'
@@ -12,6 +12,7 @@ import {
   fromCents,
   itemSubtotalCents,
   itemsTotalCents,
+  newProposal,
   proposalStatus,
   proposalsIn,
   toCents,
@@ -149,7 +150,7 @@ function ProposalStatusRows({ proposal, unsaved }: { proposal: Proposal; unsaved
 }
 
 function ProposalEditor({ proposal }: { proposal: Proposal }) {
-  const { updateDraft, saveDraft, deleteProposal, askConfirm, proposals, quotes, addQuotesToDraft } = useApp()
+  const { updateDraft, saveDraft, deleteProposal, askConfirm, proposals, quotes, addQuotesToDraft, company } = useApp()
   const unsaved = useApp((s) => s.proposalHasUnsavedChanges())
   const isSaved = proposals.some((p) => p.id === proposal.id)
   const [calculating, setCalculating] = useState(false)
@@ -243,6 +244,15 @@ function ProposalEditor({ proposal }: { proposal: Proposal }) {
             <Trash2 size={16} /> Excluir
           </button>
         )}
+        <button className="btn" title="Zera título, cliente, frete, desconto e condições. As peças são mantidas."
+          onClick={() => {
+            const { title, customerName, customerContact, customerDocument, customerAddress, discountCents, shippingCents,
+              validityDays, paymentTerms, deliveryTime, notes } = newProposal(company, '')
+            updateDraft((p) => void Object.assign(p, { title, customerName, customerContact, customerDocument, customerAddress,
+              discountCents, shippingCents, validityDays, paymentTerms, deliveryTime, notes }))
+          }}>
+          <RotateCcw size={16} /> Limpar
+        </button>
         <span className="grow" />
         <button
           className="btn"
