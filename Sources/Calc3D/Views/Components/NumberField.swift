@@ -58,7 +58,7 @@ struct MaskedNumberInput: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField(title, text: textBinding)
+        TextField(title, text: textBinding, prompt: Text(style.zeroPlaceholder))
             .labelsHidden()
             .multilineTextAlignment(.trailing)
             .textFieldStyle(.roundedBorder)
@@ -91,6 +91,7 @@ struct MaskedNumberInput: View {
             set: { newText in
                 let masked = NumberMask.live(newText, previous: text, maxFraction: maxFraction)
                 text = masked
+                if masked.isEmpty { value = min(max(0, range.lowerBound), range.upperBound); return }
                 guard let typed = NumberMask.parse(masked) else { return }
                 let stored = style.isWeight ? unit.toGrams(typed) : typed
                 value = min(max(stored, range.lowerBound), range.upperBound)
@@ -99,7 +100,8 @@ struct MaskedNumberInput: View {
     }
 
     private func display(_ stored: Double) -> String {
-        switch style {
+        if stored == 0 { return "" }
+        return switch style {
         case .decimal(let digits):
             NumberMask.format(stored, maxFraction: digits)
         case .money:
@@ -126,6 +128,12 @@ struct MaskedTextField: View {
 }
 
 extension NumberFieldStyle {
+    /// Texto mostrado quando o campo está vazio (valor zero).
+    var zeroPlaceholder: String {
+        if case .money = self { return "0,00" }
+        return "0"
+    }
+
     var isWeight: Bool {
         if case .weight = self { return true }
         return false
