@@ -25,14 +25,19 @@ struct SettingsTests {
         #expect(makeModel(dir, defaults: d).settings.laborRate == 99)
     }
 
-    @Test func resetSettingsKeepsCurrencyAndWeightUnit() {
+    @Test func resetSettingsRestoresEveryChoice() {
         let model = makeModel()
         model.settings.currency = .usd
         model.settings.weightUnit = .pound
         model.settings.laborRate = 777
+        model.appearance = .dark
+        AccentStore.shared.hex = "#2563EB"
         model.resetSettings()
         #expect(model.settings.laborRate == ShopSettings.defaults.laborRate)
-        #expect(model.settings.currency == .usd && model.settings.weightUnit == .pound)
+        #expect(model.settings.currency == ShopSettings.defaults.currency)
+        #expect(model.settings.weightUnit == ShopSettings.defaults.weightUnit)
+        #expect(model.appearance == .system)
+        #expect(AccentStore.shared.hex == nil)
         #expect(model.settingsHaveUnsavedChanges)
     }
 
