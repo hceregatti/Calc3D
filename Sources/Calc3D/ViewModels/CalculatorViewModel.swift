@@ -332,6 +332,19 @@ final class CalculatorViewModel {
         pruneImages()
     }
 
+    /// Zera todos os campos da empresa (o número do próximo orçamento é mantido).
+    /// Fica como rascunho até o usuário salvar.
+    func clearCompanyProfile() {
+        var cleared = CompanyProfile.defaults
+        cleared.nextProposalNumber = companyProfile.nextProposalNumber
+        companyProfile = cleared
+    }
+
+    func clearProposalDraftFields() {
+        let profile = lastSavedCompanyProfile
+        updateProposalDraft { $0.clearFields(defaultsFrom: profile) }
+    }
+
     func resetCompanyDefaults() {
         let defaults = CompanyProfile.defaults
         companyProfile.defaultValidityDays = defaults.defaultValidityDays
