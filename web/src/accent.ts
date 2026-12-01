@@ -1,4 +1,6 @@
 /** Cor de destaque escolhida pelo usuário. Sem escolha, o app é preto e branco (design-system.css). */
+/** Disparado quando tema ou cor mudam, para os controles na tela relerem o valor salvo. */
+export const PREFS_EVENT = 'calc3d:prefs'
 export const ACCENT_KEY = 'calc3d.web.accent'
 
 export const ACCENT_PRESETS: { name: string; hex: string | null }[] = [
@@ -96,4 +98,5 @@ export function saveAccent(hex: string | null) {
     else localStorage.removeItem(ACCENT_KEY)
   } catch { /* sem armazenamento: vale só nesta sessão */ }
   applyAccent(hex)
+  window.dispatchEvent(new Event(PREFS_EVENT))
 }
