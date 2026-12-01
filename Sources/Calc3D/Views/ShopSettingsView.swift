@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Tela de parâmetros fixos: configurados uma vez e aplicados a todas as impressões.
@@ -121,6 +122,14 @@ struct ShopSettingsView: View {
                             hint: "Shopee/Mercado Livre cobram um valor fixo por item", style: .money)
             } header: {
                 BadgeLabel("Encargos de venda", systemImage: "percent", color: .green)
+            }
+
+            Section {
+                AccentPickerRow()
+            } header: {
+                BadgeLabel("Cor de destaque", systemImage: "paintpalette", color: .pink)
+            } footer: {
+                Text("Vale só neste aparelho. O padrão é preto e branco.")
             }
 
             SyncSettingsSection()
