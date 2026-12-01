@@ -87,3 +87,22 @@ struct ProposalPDFTests {
         #expect(throws: Never.self) { try ProposalPDFRenderer.validate(proposal()) }
     }
 }
+
+@Suite("ProposalRecord.clearFields")
+struct ProposalClearFieldsTests {
+    @Test("Limpar zera cliente, ajustes e condições, mas mantém número e peças")
+    func clearKeepsItemsAndNumber() {
+        var p = ProposalRecord(number: 7, title: "Meu orçamento", customerName: "Ana", validityDays: 3, paymentTerms: "à vista", notes: "x")
+        p.items = [ProposalItem(name: "Peça", quantity: 1, unitPrice: 10)]
+        p.discount = 5
+        p.shipping = 8
+        let profile = CompanyProfile.defaults
+        p.clearFields(defaultsFrom: profile)
+        #expect(p.title.isEmpty && p.customerName.isEmpty)
+        #expect(p.discount == 0 && p.shipping == 0)
+        #expect(p.validityDays == profile.defaultValidityDays)
+        #expect(p.paymentTerms == profile.defaultPaymentTerms)
+        #expect(p.number == 7)
+        #expect(p.items.count == 1)
+    }
+}
