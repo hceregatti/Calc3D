@@ -21,11 +21,12 @@ extension CostCategory {
 /// Preço sugerido, indicadores e composição do custo de uma peça.
 struct ResultsCard: View {
     let result: CostResult
+    let settings: ShopSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             PriceSection(result: result)
-            BreakdownSection(result: result)
+            BreakdownSection(result: result, settings: settings)
         }
     }
 }
@@ -82,6 +83,7 @@ private struct Kpi: View {
 
 struct BreakdownSection: View {
     let result: CostResult
+    let settings: ShopSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -123,7 +125,39 @@ struct BreakdownSection: View {
                 .padding(.top, 8)
             }
             .font(.callout)
+
+            if let c = result.saleCharges(settings: settings) {
+                VStack(spacing: 0) {
+                    Text("Impostos e taxas sobre a venda").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
+                    chargeRow("Impostos (\(SaleChargesFormat.percent(c.taxPercent)))", c.tax)
+                    chargeRow("Taxa do marketplace (\(SaleChargesFormat.percent(c.marketplaceFeePercent)))", c.marketplaceFee)
+                    chargeRow("Taxa fixa por venda", c.fixedFee)
+                    chargeRow("Lucro líquido", c.profit)
+                    HStack {
+                        Text("Preço sugerido").bold()
+                        Spacer()
+                        Text(Currency.format(c.price)).bold().monospacedDigit()
+                    }
+                    .padding(.top, 8)
+                }
+                .font(.callout)
+            }
         }
         .card()
+    }
+}
+
+private extension BreakdownSection {
+    func chargeRow(_ title: String, _ amount: Double) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(Currency.format(amount)).monospacedDigit()
+            }
+            .padding(.vertical, 6)
+            Divider()
+        }
     }
 }

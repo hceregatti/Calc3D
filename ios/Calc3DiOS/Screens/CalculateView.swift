@@ -113,7 +113,7 @@ struct CalculateView: View {
             } header: { Text("Preço") }
 
             Section {
-                ResultsCard(result: calc.result)
+                ResultsCard(result: calc.result, settings: calc.settings)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 actions
             } header: { Text("Resultado") }
