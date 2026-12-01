@@ -100,6 +100,9 @@ struct ProposalEditorView: View {
                 }
                 if let feedback { Text(feedback).font(.callout).foregroundStyle(Theme.success) }
                 if let failure { Text(failure).font(.callout).foregroundStyle(Theme.danger) }
+                Button { draft.update { $0.clearFields(defaultsFrom: model.lastSavedCompany) } } label: {
+                    Label("Limpar campos", systemImage: "eraser").frame(minHeight: Theme.minTouch, alignment: .leading)
+                }
                 if isSaved {
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Label("Excluir orçamento", systemImage: "trash.fill").frame(minHeight: Theme.minTouch, alignment: .leading)
