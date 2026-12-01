@@ -153,7 +153,7 @@ struct ShopSettingsView: View {
                 } label: {
                     Label("Restaurar padrões", systemImage: "arrow.counterclockwise.circle.fill")
                 }
-                .help("Volta todos os parâmetros fixos aos valores padrão")
+                .help("Volta parâmetros, moeda, unidade de peso, tema e cor de destaque ao padrão")
                     .pointerCursor()
             }
             ToolbarItem {
