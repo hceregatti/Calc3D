@@ -70,6 +70,10 @@ struct CalculateView: View {
                         .frame(minHeight: Theme.minTouch, alignment: .leading)
                 }
                 .disabled(calc.isImportingModel)
+                Button { calculator.load(.defaults); feedback = nil } label: {
+                    Label("Limpar campos", systemImage: "eraser")
+                        .frame(minHeight: Theme.minTouch, alignment: .leading)
+                }
                 if let message = calc.importFeedback {
                     Text(message).font(.footnote)
                         .foregroundStyle(calc.importedWeightNeedsInput || calc.importedTimeNeedsInput || calc.importedWeightIsEstimate

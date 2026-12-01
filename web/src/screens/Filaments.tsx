@@ -1,4 +1,4 @@
-import { BarChart3, Cylinder, Copy, ExternalLink, Plus, Search, Tag, Trash2, Thermometer, Scale, ShoppingCart, StickyNote } from 'lucide-react'
+import { BarChart3, Cylinder, Copy, RotateCcw, ExternalLink, Plus, Search, Tag, Trash2, Thermometer, Scale, ShoppingCart, StickyNote } from 'lucide-react'
 import { pricePerBulk, weight } from '../core/format'
 import {
   MATERIALS,
@@ -6,6 +6,7 @@ import {
   filamentDisplayName,
   filamentPricePerGram,
   isRunningLow,
+  newFilament,
   purchaseLink,
   remainingFraction,
   searchUrl,
@@ -133,6 +134,18 @@ function FilamentEditor({ filament: f }: { filament: Filament }) {
 
       <div className="btn-row">
         <button className="btn" onClick={() => duplicateFilament(f.id)}><Copy size={16} /> Duplicar</button>
+        <button className="btn" onClick={() => askConfirm({
+          title: 'Limpar filamento?',
+          message: 'Todos os campos voltam ao valor inicial. O histórico de consumo é mantido.',
+          confirmLabel: 'Limpar',
+          destructive: true,
+          onConfirm: () => {
+            const { id: _id, ...blank } = newFilament()
+            set(blank)
+          },
+        })}>
+          <RotateCcw size={16} /> Limpar
+        </button>
         <span className="grow" />
         <button className="btn danger-text" onClick={() => askConfirm({
           title: 'Excluir filamento?',

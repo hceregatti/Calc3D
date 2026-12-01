@@ -11,6 +11,7 @@ struct FilamentDetailView: View {
     let filamentID: UUID
     @State private var confirmDelete = false
     @State private var confirmDiscard = false
+    @State private var confirmClear = false
     @State private var draft: Filament?
     @State private var isDefault = false
     @State private var initialIsDefault = false
@@ -113,6 +114,9 @@ struct FilamentDetailView: View {
                 }
 
                 Section {
+                    Button { confirmClear = true } label: {
+                        Label("Limpar campos", systemImage: "eraser").frame(minHeight: Theme.minTouch, alignment: .leading)
+                    }
                     Button(role: .destructive) { confirmDelete = true } label: {
                         Label("Excluir filamento", systemImage: "trash").frame(minHeight: Theme.minTouch, alignment: .leading)
                     }
@@ -146,6 +150,14 @@ struct FilamentDetailView: View {
                 Button("Descartar", role: .destructive) { load(); dismiss() }
                 Button("Continuar editando", role: .cancel) {}
             } message: { Text("As alterações deste filamento ainda não foram salvas.") }
+            .alert("Limpar campos?", isPresented: $confirmClear) {
+                Button("Limpar", role: .destructive) {
+                    var blank = Filament()
+                    blank.id = filamentID
+                    draft = blank
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: { Text("Todos os campos voltam ao valor inicial. Toque em Salvar para confirmar.") }
             .alert("Excluir filamento?", isPresented: $confirmDelete) {
             Button("Cancelar", role: .cancel) {}
                 Button("Excluir", role: .destructive) { model.deleteFilament(f); dismiss() }

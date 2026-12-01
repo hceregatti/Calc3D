@@ -228,6 +228,10 @@ export function CompanyScreen() {
     <div className="page narrow">
       <PageHeader title="Personalizar orçamento">
         <SaveStatus unsaved={unsaved} savedLabel="Dados salvos" />
+        <button className="btn" onClick={() => setCompany({ ...defaultCompany, nextProposalNumber: c.nextProposalNumber })}
+          title="Zera todos os campos (o número do próximo orçamento é mantido). Clique em Salvar para confirmar.">
+          <RotateCcw size={16} /> Limpar
+        </button>
         <button className="btn" onClick={() => setPreviewing(true)} title="Gera um orçamento de exemplo com estes dados">
           <Eye size={16} /> Pré-visualizar
         </button>

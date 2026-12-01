@@ -19,6 +19,7 @@ import {
   money,
   calculate,
   canPrice,
+  defaultJob,
   derived,
   number,
   percent,
@@ -117,7 +118,20 @@ export function PartForm({
 
   return (
     <>
-      <Section title="Identificação" icon={Tag} color="#0a84ff">
+      <Section
+        title="Identificação"
+        icon={Tag}
+        color="#0a84ff"
+        action={
+          <button className="link" onClick={() => {
+            setJob({ ...defaultJob })
+            setFeedback(null)
+            setMissing({ weight: false, time: false })
+          }}>
+            Limpar
+          </button>
+        }
+      >
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
           <ImageSlot imageId={job.imageId ?? null} kind="product" label="Foto da peça" onChange={(imageId) => setJob({ imageId })} />
           <div style={{ flex: 1, minWidth: 0 }}>

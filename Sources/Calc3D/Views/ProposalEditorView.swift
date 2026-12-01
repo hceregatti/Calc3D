@@ -112,6 +112,13 @@ struct ProposalEditorView: View {
                     }
                         .pointerCursor()
                 }
+                Button {
+                    model.clearProposalDraftFields()
+                } label: {
+                    Label("Limpar", systemImage: "eraser.fill")
+                }
+                .help("Zera título, cliente, frete, desconto e condições. As peças são mantidas.")
+                    .pointerCursor()
                 Spacer()
                 Button {
                     model.exportProposalPDF(proposal)
