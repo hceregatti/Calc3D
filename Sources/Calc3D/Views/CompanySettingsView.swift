@@ -134,6 +134,15 @@ struct CompanySettingsView: View {
             }
             ToolbarItem {
                 Button {
+                    model.clearCompanyProfile()
+                } label: {
+                    Label("Limpar", systemImage: "eraser.fill")
+                }
+                .help("Zera todos os campos (o número do próximo orçamento é mantido). Salve para confirmar.")
+                    .pointerCursor()
+            }
+            ToolbarItem {
+                Button {
                     model.previewSampleProposalPDF()
                 } label: {
                     Label("Pré-visualizar PDF", systemImage: "eye.fill")

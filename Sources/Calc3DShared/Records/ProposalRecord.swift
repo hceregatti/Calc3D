@@ -204,6 +204,22 @@ public struct ProposalRecord: Codable, Identifiable, Equatable, Sendable {
         )
     }
 
+    /// Zera título, cliente, frete, desconto e condições (voltam aos padrões da empresa).
+    /// Número, datas, peças e baixas de estoque são mantidos.
+    public mutating func clearFields(defaultsFrom profile: CompanyProfile) {
+        title = ""
+        customerName = ""
+        customerContact = ""
+        customerDocument = ""
+        customerAddress = ""
+        discount = 0
+        shipping = 0
+        validityDays = profile.defaultValidityDays
+        paymentTerms = profile.defaultPaymentTerms
+        deliveryTime = profile.defaultDeliveryTime
+        notes = profile.defaultNotes
+    }
+
     /// Campos novos são opcionais no JSON para manter os orçamentos já salvos.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

@@ -67,7 +67,14 @@ struct PrintJobForm: View {
                         .foregroundColor(model.importedWeightNeedsInput || model.importedTimeNeedsInput || model.importedWeightIsEstimate ? Theme.warn : Theme.muted)
                 }
             } header: {
-                BadgeLabel("Identificação", systemImage: "tag.fill", color: .blue)
+                HStack {
+                    BadgeLabel("Identificação", systemImage: "tag.fill", color: .blue)
+                    Spacer()
+                    Button("Limpar") { calculator.load(.defaults) }
+                        .buttonStyle(.link)
+                        .help("Zera todos os campos da peça")
+                        .pointerCursor()
+                }
             }
 
             Section {

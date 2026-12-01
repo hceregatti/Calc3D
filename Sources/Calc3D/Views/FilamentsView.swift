@@ -127,6 +127,7 @@ private struct FilamentRow: View {
 private struct FilamentEditor: View {
     @Environment(CalculatorViewModel.self) private var model
     @Binding var filament: Filament
+    @State private var confirmingClear = false
 
     var body: some View {
         Form {
@@ -228,6 +229,10 @@ private struct FilamentEditor: View {
             }
 
             Section {
+                Button { confirmingClear = true } label: {
+                    Label("Limpar campos", systemImage: "eraser.fill")
+                }
+                    .pointerCursor()
                 Button(role: .destructive) { model.filamentPendingDeletionID = filament.id } label: {
                     Label("Excluir filamento", systemImage: "trash.fill")
                 }
@@ -236,6 +241,16 @@ private struct FilamentEditor: View {
         }
         .themedForm()
         .frame(maxWidth: .infinity)
+        .confirmationDialog("Limpar filamento?", isPresented: $confirmingClear) {
+            Button("Limpar", role: .destructive) {
+                var blank = Filament()
+                blank.id = filament.id
+                filament = blank
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Todos os campos voltam ao valor inicial. O histórico de consumo é mantido.")
+        }
     }
 
     private func hexString(_ c: Color) -> String {

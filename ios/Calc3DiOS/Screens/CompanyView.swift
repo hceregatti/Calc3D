@@ -116,6 +116,13 @@ struct CompanyView: View {
             }
 
             Section {
+                Button {
+                    var cleared = CompanyProfile.defaults
+                    cleared.nextProposalNumber = model.company.nextProposalNumber
+                    model.company = cleared
+                    hexText = cleared.accentHex
+                } label: { Label("Limpar campos", systemImage: "eraser") }
+                    .frame(minHeight: Theme.minTouch)
                 Button { previewSample() } label: { Label("Pré-visualizar PDF de exemplo", systemImage: "eye") }
                     .frame(minHeight: Theme.minTouch)
                 if let failure { Text(failure).font(.callout).foregroundStyle(Theme.danger) }
