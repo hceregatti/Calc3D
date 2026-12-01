@@ -10,6 +10,15 @@ struct CostCalculatorTests {
         CostCalculator.calculate(settings: s, job: j)
     }
 
+    @Test("Encargos de venda fecham com o preço sugerido")
+    func saleChargesAddUpToPrice() throws {
+        let r = calc()
+        let c = try #require(r.saleCharges(settings: .defaults))
+        #expect(approx(c.tax, c.price * 0.06))
+        #expect(approx(c.marketplaceFee, c.price * 0.14))
+        #expect(approx(r.unitCost + c.fixedFee + c.tax + c.marketplaceFee + c.profit, c.price))
+    }
+
     @Test("Valores padrão produzem os custos esperados")
     func defaults() {
         let r = calc()
