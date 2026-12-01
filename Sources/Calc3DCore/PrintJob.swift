@@ -7,21 +7,21 @@ public struct PrintJob: Codable, Equatable, Sendable {
     /// Nome da peça ou do pedido, usado no orçamento.
     public var name: String = ""
     /// Peso de filamento informado pelo fatiador para a mesa (g).
-    public var partWeight: Double = 85
+    public var partWeight: Double = 0
     /// Desperdício com purga, skirt/brim e troca de cor (%).
-    public var wastePercent: Double = 5
-    public var printHours: Double = 6
-    public var printMinutes: Double = 30
+    public var wastePercent: Double = 0
+    public var printHours: Double = 0
+    public var printMinutes: Double = 0
     /// Quantidade de peças impressas na mesma mesa.
     public var partsPerPlate: Int = 1
     /// Fatiar, preparar mesa, retirar peça (min).
-    public var setupMinutes: Double = 15
+    public var setupMinutes: Double = 0
     /// Remover suportes, lixar, pintar (min).
-    public var postProcessingMinutes: Double = 20
+    public var postProcessingMinutes: Double = 0
     /// Cola, lixa, tinta, primer, ímãs etc. para esta mesa (R$).
-    public var consumablesPerPlate: Double = 2
+    public var consumablesPerPlate: Double = 0
     /// Margem de lucro sobre o preço de venda (%), não markup.
-    public var marginPercent: Double = 40
+    public var marginPercent: Double = 0
 
     /// Filamento da biblioteca usado nesta peça; nil usa o filamento padrão dos parâmetros fixos.
     public var filamentID: UUID?
