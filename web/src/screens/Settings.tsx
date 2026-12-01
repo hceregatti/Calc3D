@@ -20,8 +20,8 @@ import {
   Upload,
   Zap,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { ACCENT_PRESETS, loadAccent, normalizeHex, resolveAccent, saveAccent } from '../accent'
+import { useEffect, useRef, useState } from 'react'
+import { ACCENT_PRESETS, PREFS_EVENT, loadAccent, normalizeHex, resolveAccent, saveAccent } from '../accent'
 import { exportBackup, importBackup } from '../backup'
 import { money, derived } from '../core/calculator'
 import { CURRENCIES, WEIGHT_UNITS, cpfCnpjMask, phoneMask, type CurrencyCode, type WeightUnitId } from '../core/format'
@@ -53,7 +53,7 @@ export function ShopSettingsScreen() {
     <div className="page narrow">
       <PageHeader title="Parâmetros fixos">
         <SaveStatus unsaved={unsaved} savedLabel="Parâmetros salvos" />
-        <button className="btn" onClick={resetSettings} title="Volta todos os parâmetros aos valores padrão">
+        <button className="btn" onClick={resetSettings} title="Volta parâmetros, moeda, unidade, tema e cor de destaque ao padrão">
           <RotateCcw size={16} /> Restaurar padrões
         </button>
         <button className="btn primary" disabled={!unsaved} onClick={saveSettings}>
@@ -142,6 +142,11 @@ export function ShopSettingsScreen() {
 /** Cor de destaque do app (por aparelho, não sincroniza). Padrão: preto e branco. */
 function AccentSection() {
   const [hex, setHex] = useState<string | null>(loadAccent)
+  useEffect(() => {
+    const sync = () => setHex(loadAccent())
+    window.addEventListener(PREFS_EVENT, sync)
+    return () => window.removeEventListener(PREFS_EVENT, sync)
+  }, [])
   const choose = (value: string | null) => { setHex(value); saveAccent(value) }
   return (
     <Section title="Cor de destaque" icon={Palette} color="#ff2d55" footer="Vale só neste aparelho. O padrão é preto e branco.">

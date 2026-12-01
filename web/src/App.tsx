@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { PREFS_EVENT } from './accent'
 import { Badge, ConfirmDialog, SCREEN_INFO, Toast } from './components/ui'
 import { CompanyScreen, ShopSettingsScreen } from './screens/Settings'
 import { FilamentsScreen } from './screens/Filaments'
@@ -25,6 +26,11 @@ const THEMES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
 
 function ThemeToggle() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme)
+  useEffect(() => {
+    const sync = () => setMode(loadTheme())
+    window.addEventListener(PREFS_EVENT, sync)
+    return () => window.removeEventListener(PREFS_EVENT, sync)
+  }, [])
   return (
     <div className="theme-toggle" role="group" aria-label="Aparência">
       {THEMES.map(({ mode: m, label, icon: Icon }) => (
