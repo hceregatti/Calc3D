@@ -20,7 +20,9 @@ import {
   calculate,
   canPrice,
   derived,
+  number,
   percent,
+  saleCharges,
   plateCost,
   profitPerMachineHour,
   profitPerPart,
@@ -60,7 +62,7 @@ export function PrintJobScreen() {
         </div>
         <aside className="split-side">
           <PriceCard result={result} />
-          <BreakdownCard result={result} />
+          <BreakdownCard result={result} settings={settings} />
           <ResultActions job={job} result={result} />
         </aside>
       </div>
@@ -227,7 +229,9 @@ function Kpi({ title, value }: { title: string; value: string }) {
   )
 }
 
-export function BreakdownCard({ result }: { result: CostResult }) {
+export function BreakdownCard({ result, settings }: { result: CostResult; settings: ShopSettings }) {
+  const charges = saleCharges(result, settings)
+  const pct = (v: number) => `${number(v)}%`
   return (
     <div className="card">
       <h3>Composição do custo por peça</h3>
@@ -249,6 +253,16 @@ export function BreakdownCard({ result }: { result: CostResult }) {
           <span className="num">{money(unitCost(result))}</span>
         </li>
       </ul>
+      {charges && (
+        <ul className="breakdown charges">
+          <li className="section-title"><strong>Impostos e taxas sobre a venda</strong></li>
+          <li><span className="grow">Impostos ({pct(charges.taxPercent)})</span><span className="num">{money(charges.tax)}</span></li>
+          <li><span className="grow">Taxa do marketplace ({pct(charges.marketplaceFeePercent)})</span><span className="num">{money(charges.marketplaceFee)}</span></li>
+          <li><span className="grow">Taxa fixa por venda</span><span className="num">{money(charges.fixedFee)}</span></li>
+          <li><span className="grow">Lucro líquido</span><span className="num">{money(charges.profit)}</span></li>
+          <li className="total"><span className="grow">Preço sugerido</span><span className="num">{money(charges.price)}</span></li>
+        </ul>
+      )}
     </div>
   )
 }

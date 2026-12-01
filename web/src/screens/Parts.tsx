@@ -1,6 +1,6 @@
 import { Box, FilePlus2, Layers, Plus, RotateCcw, Settings, Trash2, PieChart } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { CATEGORIES, PRICING_ERROR, money, canPrice, derived, number, plateCost, unitCost } from '../core/calculator'
+import { CATEGORIES, PRICING_ERROR, money, canPrice, derived, number, plateCost, saleCharges, unitCost } from '../core/calculator'
 import { pricePerBulk, weight } from '../core/format'
 import { displayName, type QuoteRecord } from '../core/models'
 import { Empty, PageHeader, Row, Section } from '../components/ui'
@@ -129,6 +129,7 @@ function QuoteDetail({ quote }: { quote: QuoteRecord }) {
   useEffect(() => setName(quote.job.name), [quote.id, quote.job.name])
   const r = quote.result
   const d = derived(quote.settings)
+  const charges = saleCharges(r, quote.settings)
   const canSave = name.trim() !== '' && name.trim() !== quote.job.name
 
   return (
@@ -160,6 +161,15 @@ function QuoteDetail({ quote }: { quote: QuoteRecord }) {
           <Row key={i.category} label={CATEGORIES.find((c) => c.id === i.category)!.title}>{money(i.amount)}</Row>
         ))}
         <Row label={<strong>Total</strong>}><strong>{money(unitCost(r))}</strong></Row>
+        {charges && (
+          <>
+            <Row label={`Impostos (${number(charges.taxPercent)}%)`}>{money(charges.tax)}</Row>
+            <Row label={`Taxa do marketplace (${number(charges.marketplaceFeePercent)}%)`}>{money(charges.marketplaceFee)}</Row>
+            <Row label="Taxa fixa por venda">{money(charges.fixedFee)}</Row>
+            <Row label="Lucro líquido">{money(charges.profit)}</Row>
+            <Row label={<strong>Preço sugerido</strong>}><strong>{money(charges.price)}</strong></Row>
+          </>
+        )}
       </Section>
 
       <Section title="Parâmetros fixos salvos" icon={Settings} color="#8e8e93">
