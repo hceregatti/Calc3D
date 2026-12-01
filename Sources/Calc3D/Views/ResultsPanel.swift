@@ -12,7 +12,7 @@ struct ResultsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PriceCard(result: r)
-                BreakdownCard(result: r)
+                BreakdownCard(result: r, settings: model.settings)
                 actions
             }
             .padding(20)
@@ -138,6 +138,7 @@ private struct Kpi: View {
 
 struct BreakdownCard: View {
     let result: CostResult
+    let settings: ShopSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -194,8 +195,51 @@ struct BreakdownCard: View {
                 .padding(.top, 8)
             }
             .font(.callout)
+
+            if let charges = result.saleCharges(settings: settings) {
+                SaleChargesList(charges: charges, unitCost: result.unitCost)
+            }
         }
         .card()
     }
 }
 
+
+/// Impostos, taxas e lucro que compõem o preço de venda, logo abaixo do custo por peça.
+struct SaleChargesList: View {
+    let charges: SaleCharges
+    let unitCost: Double
+
+    private func row(_ title: String, _ amount: Double, bold: Bool = false) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(Currency.format(amount)).monospacedDigit()
+        }
+        .fontWeight(bold ? .bold : .regular)
+        .padding(.vertical, 5)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            Text("Impostos e taxas sobre a venda")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+            row("Custo total por peça", unitCost)
+            Divider()
+            row("Impostos (\(SaleChargesFormat.percent(charges.taxPercent)))", charges.tax)
+            Divider()
+            row("Taxa do marketplace (\(SaleChargesFormat.percent(charges.marketplaceFeePercent)))", charges.marketplaceFee)
+            Divider()
+            row("Taxa fixa por venda", charges.fixedFee)
+            Divider()
+            row("Lucro líquido", charges.profit)
+            Divider()
+            row("Preço sugerido", charges.price, bold: true)
+                .padding(.top, 3)
+        }
+        .font(.callout)
+    }
+}
