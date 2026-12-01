@@ -376,7 +376,7 @@ private struct PartCalculatorSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         PriceCard(result: calculator.result)
-                        BreakdownCard(result: calculator.result)
+                        BreakdownCard(result: calculator.result, settings: calculator.settings)
                     }
                     .padding(16)
                 }
