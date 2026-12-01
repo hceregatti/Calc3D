@@ -49,6 +49,15 @@ struct PartDetailView: View {
                     }
                     LabeledContent("Total", value: Currency.format(part.result.unitCost)).bold()
                 }
+                if let c = part.result.saleCharges(settings: part.settings) {
+                    Section("Impostos e taxas sobre a venda") {
+                        LabeledContent("Impostos (\(SaleChargesFormat.percent(c.taxPercent)))", value: Currency.format(c.tax))
+                        LabeledContent("Taxa do marketplace (\(SaleChargesFormat.percent(c.marketplaceFeePercent)))", value: Currency.format(c.marketplaceFee))
+                        LabeledContent("Taxa fixa por venda", value: Currency.format(c.fixedFee))
+                        LabeledContent("Lucro líquido", value: Currency.format(c.profit))
+                        LabeledContent("Preço sugerido", value: Currency.format(c.price)).bold()
+                    }
+                }
                 Section("Parâmetros fixos salvos") {
                     LabeledContent("Filamento", value: Weight.pricePerBulkUnit(
                         perGram: part.job.filamentPricePerGram ?? part.settings.filamentPricePerGram))
