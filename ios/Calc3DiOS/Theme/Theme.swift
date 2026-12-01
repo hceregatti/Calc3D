@@ -15,8 +15,10 @@ enum Theme {
     static let bg = adaptive(ThemeTokens.bg)
     static let surface = adaptive(ThemeTokens.surface)
 
-    static let accent = adaptive(ThemeTokens.accent)
-    static let onAccent = adaptive(ThemeTokens.onAccent)
+    // Padrão preto e branco; o usuário escolhe em Parâmetros fixos. Computadas para que
+    // ler `AccentStore` dentro do `body` redesenhe a tela quando a cor muda.
+    static var accent: Color { adaptive(AccentStore.shared.colors.accent) }
+    static var onAccent: Color { adaptive(AccentStore.shared.colors.onAccent) }
 
     static let danger = adaptive(ThemeTokens.danger)
     static let warn = adaptive(ThemeTokens.warn)

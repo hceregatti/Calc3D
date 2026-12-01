@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Box,
   Building2,
+  Check,
   CheckCircle2,
   CircleDot,
   Database,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { ACCENT_PRESETS, loadAccent, normalizeHex, resolveAccent, saveAccent } from '../accent'
 import { exportBackup, importBackup } from '../backup'
 import { money, derived } from '../core/calculator'
 import { CURRENCIES, WEIGHT_UNITS, cpfCnpjMask, phoneMask, type CurrencyCode, type WeightUnitId } from '../core/format'
@@ -130,8 +132,39 @@ export function ShopSettingsScreen() {
         <NumberField label="Taxa fixa por venda" kind="money" hint="Shopee/Mercado Livre cobram um valor fixo por item" {...field('fixedFeePerSale')} />
       </Section>
 
+      <AccentSection />
+
       <BackupSection />
     </div>
+  )
+}
+
+/** Cor de destaque do app (por aparelho, não sincroniza). Padrão: preto e branco. */
+function AccentSection() {
+  const [hex, setHex] = useState<string | null>(loadAccent)
+  const choose = (value: string | null) => { setHex(value); saveAccent(value) }
+  return (
+    <Section title="Cor de destaque" icon={Palette} color="#ff2d55" footer="Vale só neste aparelho. O padrão é preto e branco.">
+      <Row label="Sugestões">
+        <div className="accent-swatches" role="group" aria-label="Cor de destaque">
+          {ACCENT_PRESETS.map((p) => {
+            const selected = (hex ?? null) === (p.hex ?? null)
+            const c = resolveAccent(p.hex)
+            return (
+              <button key={p.name} type="button" className={`accent-swatch ${selected ? 'selected' : ''}`} title={p.name} aria-label={p.name}
+                aria-pressed={selected} style={{ background: c.light, color: c.onLight }} onClick={() => choose(p.hex)}>
+                {selected && <Check size={14} />}
+              </button>
+            )
+          })}
+        </div>
+      </Row>
+      <Row label="Cor personalizada">
+        <input type="color" className="accent-input" aria-label="Cor personalizada" value={(hex ?? resolveAccent(null).light).slice(0, 7)}
+          onChange={(e) => { const n = normalizeHex(e.target.value); if (n) choose(n) }} />
+        {hex && <button className="link" onClick={() => choose(null)}>Restaurar</button>}
+      </Row>
+    </Section>
   )
 }
 

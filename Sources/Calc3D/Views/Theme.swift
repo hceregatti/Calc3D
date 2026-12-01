@@ -16,9 +16,10 @@ enum Theme {
     static let bg = adaptive(ThemeTokens.bg)
     static let surface = adaptive(ThemeTokens.surface)
 
-    // Cor de destaque (terracota) e o texto sobre ela
-    static let accent = adaptive(ThemeTokens.accent)
-    static let onAccent = adaptive(ThemeTokens.onAccent)
+    // Cor de destaque (padrão preto e branco; o usuário escolhe em Parâmetros) e o texto sobre ela.
+    // Computadas: ler `AccentStore` dentro do `body` faz a tela redesenhar quando a cor muda.
+    static var accent: Color { adaptive(AccentStore.shared.colors.accent) }
+    static var onAccent: Color { adaptive(AccentStore.shared.colors.onAccent) }
 
     // Estados (discretos)
     static let danger = adaptive(ThemeTokens.danger)

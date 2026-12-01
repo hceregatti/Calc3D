@@ -116,7 +116,7 @@ scripts/
 
 - **Modo claro/escuro**: o seletor no rodapé da barra lateral escolhe entre **Automático** (acompanha
   o sistema), **Claro** e **Escuro**. A escolha fica salva neste Mac ou neste navegador.
-- **Cor de destaque**: terracota (`#C2410C` no claro, `#F2784B` no escuro) em botões primários, item
+- **Cor de destaque**: preto e branco por padrão (a tinta do tema); em Parâmetros fixos dá para escolher uma sugestão ou qualquer cor, ajustada para manter contraste nos modos claro e escuro. Aparece em botões primários, item
   ativo da barra lateral, foco dos campos, links e no preço sugerido. As categorias do gráfico de
   custo têm cores distintas para facilitar a leitura.
 - **Cursor**: botões, menus e itens clicáveis das listas mostram o cursor de mãozinha ao passar o mouse
@@ -256,7 +256,7 @@ windows/
 ## App para iPhone
 
 Em `ios/` está o Calc3D para iPhone (iOS 17 ou superior, só iPhone), em SwiftUI, com as mesmas telas, o mesmo design system
-(claro/escuro, terracota) e as **mesmas fórmulas** do app do Mac: o cálculo, os registros, a importação de STL/3MF e o desenho do PDF
+(claro/escuro, cor de destaque personalizável) e as **mesmas fórmulas** do app do Mac: o cálculo, os registros, a importação de STL/3MF e o desenho do PDF
 vêm dos alvos `Calc3DCore` e `Calc3DShared`, compartilhados com o Mac. Abas: **Início**, **Calcular**, **Peças**, **Orçamentos** e
 **Mais** (Filamentos, Catálogo, Parâmetros fixos, Personalizar orçamento, Sincronização e Aparência).
 

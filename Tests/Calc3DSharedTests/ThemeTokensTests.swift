@@ -1,11 +1,33 @@
 import Foundation
 import Testing
-import Calc3DShared
+@testable import Calc3DShared
 
 @Suite struct ThemeTokensTests {
-    @Test func accentMatchesDesignSystem() {
-        #expect(ThemeTokens.accent.light == 0xC2410C)
-        #expect(ThemeTokens.accent.dark == 0xF2784B)
+    @Test func defaultAccentIsBlackAndWhite() {
+        #expect(ThemeTokens.accent.light == ThemeTokens.ink.light)
+        #expect(ThemeTokens.accent.dark == ThemeTokens.ink.dark)
+        #expect(AccentPalette.resolve(nil) == AccentPalette.neutral)
+        #expect(AccentPalette.resolve("zzz") == AccentPalette.neutral)
+    }
+
+    @Test func customAccentKeepsContrastInBothModes() {
+        for preset in AccentPalette.presets {
+            let colors = AccentPalette.resolve(preset.hex)
+            #expect(AccentPalette.contrast(colors.accent.light, 0xFFFFFF) >= 4.5)
+            #expect(AccentPalette.contrast(colors.accent.dark, 0x161614) >= 4.5)
+            #expect(AccentPalette.contrast(colors.onAccent.light, colors.accent.light) >= 4.5)
+            #expect(AccentPalette.contrast(colors.onAccent.dark, colors.accent.dark) >= 4.5)
+        }
+        // Amarelo claro é escurecido no modo claro; azul-marinho é clareado no escuro.
+        #expect(AccentPalette.resolve("#FFEB3B").accent.light != 0xFFEB3B)
+        #expect(AccentPalette.resolve("#000080").accent.dark != 0x000080)
+        #expect(AccentPalette.resolve("#2563eb").accent.light == 0x2563EB)
+    }
+
+    @Test func normalizesHex() {
+        #expect(AccentPalette.normalized(" #c2410c ") == "#C2410C")
+        #expect(AccentPalette.normalized("C2410C") == "#C2410C")
+        #expect(AccentPalette.normalized("12345") == nil)
     }
 
     @Test func chartHasEightColors() {

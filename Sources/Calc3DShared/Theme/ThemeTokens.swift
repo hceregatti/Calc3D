@@ -22,8 +22,9 @@ public enum ThemeTokens {
     public static let bg = ThemeColor(light: 0xF6F6F4, dark: 0x161614)
     public static let surface = ThemeColor(light: 0xFFFFFF, dark: 0x1F1F1C)
 
-    public static let accent = ThemeColor(light: 0xC2410C, dark: 0xF2784B)
-    public static let onAccent = ThemeColor(light: 0xFFFFFF, dark: 0x161614)
+    /// Destaque padrão: preto e branco (a tinta). O usuário pode trocar em Ajustes (`AccentPalette`).
+    public static let accent = AccentPalette.neutral.accent
+    public static let onAccent = AccentPalette.neutral.onAccent
 
     public static let danger = ThemeColor(light: 0x8A2B22, dark: 0xE8867C)
     public static let warn = ThemeColor(light: 0x8A5A12, dark: 0xE0B067)
