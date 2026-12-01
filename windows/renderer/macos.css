@@ -90,6 +90,9 @@ html[data-sidebar='hidden'] .sidebar { display: none; }
   position: fixed; top: 8px; right: 156px; z-index: 21; margin: 0; width: auto; gap: 8px; flex-wrap: nowrap;
 }
 html[data-platform='darwin'] .page-header { right: 16px; }
+/* A barra de título é uma região de arrastar da janela. No Windows, o que fica por cima dela
+   (botões da página e janelas modais) só recebe cliques se for marcado como "não arrastar". */
+.page-header, .modal-backdrop { -webkit-app-region: no-drag; }
 .page-header .btn { height: 28px; padding: 0 12px; font-size: 13px; }
 .page { padding-top: 8px; }
 
