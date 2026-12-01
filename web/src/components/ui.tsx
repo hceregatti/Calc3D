@@ -114,6 +114,7 @@ export function NumberInput({
   const maxFraction = kind === 'money' ? 2 : kind === 'weight' ? WEIGHT_UNITS[unit].digits : digits
   const plainInteger = kind === 'decimal' && digits === 0
   const display = (v: number) => {
+    if (v === 0) return ''
     if (kind === 'money') return formatNumber(v, 2, 2)
     if (kind === 'weight') return formatNumber(fromGrams(v, unit), 0, maxFraction)
     const text = formatNumber(v, 0, digits)
@@ -133,6 +134,7 @@ export function NumberInput({
       disabled={disabled}
       style={{ width }}
       value={text}
+      placeholder={kind === 'money' ? '0,00' : '0'}
       onFocus={(e) => {
         setFocused(true)
         e.currentTarget.select()
@@ -146,6 +148,10 @@ export function NumberInput({
         let masked = liveMask(e.target.value, text, maxFraction)
         if (plainInteger) masked = masked.replace(/\./g, '')
         setText(masked)
+        if (masked === '') {
+          onChange(Math.min(Math.max(0, min), max))
+          return
+        }
         const typed = parseMasked(masked)
         if (!Number.isFinite(typed)) return
         const stored = kind === 'weight' ? toGrams(typed, unit) : typed
