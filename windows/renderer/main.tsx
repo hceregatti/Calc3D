@@ -1,6 +1,7 @@
 import { Library } from 'lucide-react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { applyAccent, loadAccent } from '@web/accent'
 import { App } from '@web/App'
 import { registerScreen } from '@web/extensions'
 import { applyTheme, loadTheme, useApp } from '@web/store'
@@ -28,6 +29,7 @@ if (initial === 'catalog') useApp.setState({ screen: 'catalog' })
 
 document.documentElement.dataset.platform = window.calc3d?.platform ?? 'win32'
 applyTheme(loadTheme())
+applyAccent(loadAccent())
 navigator.storage?.persist?.().catch(() => {})
 useApp.getState().cleanupImages()
 
