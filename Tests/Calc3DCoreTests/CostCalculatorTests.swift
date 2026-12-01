@@ -6,7 +6,21 @@ struct CostCalculatorTests {
 
     private func approx(_ a: Double, _ b: Double, tol: Double = 0.005) -> Bool { abs(a - b) <= tol }
 
-    private func calc(_ s: ShopSettings = .defaults, _ j: PrintJob = .defaults) -> CostResult {
+    /// Peça de referência (o padrão do app é tudo zerado).
+    private static let sample: PrintJob = {
+        var j = PrintJob()
+        j.partWeight = 85
+        j.wastePercent = 5
+        j.printHours = 6
+        j.printMinutes = 30
+        j.setupMinutes = 15
+        j.postProcessingMinutes = 20
+        j.consumablesPerPlate = 2
+        j.marginPercent = 40
+        return j
+    }()
+
+    private func calc(_ s: ShopSettings = .defaults, _ j: PrintJob = CostCalculatorTests.sample) -> CostResult {
         CostCalculator.calculate(settings: s, job: j)
     }
 
@@ -63,7 +77,7 @@ struct CostCalculatorTests {
 
     @Test("Custo é dividido pelas peças da mesa; embalagem é por peça")
     func perPart() {
-        var j = PrintJob()
+        var j = Self.sample
         j.partsPerPlate = 4
         let one = calc()
         let four = calc(.defaults, j)
@@ -77,7 +91,7 @@ struct CostCalculatorTests {
         var s = ShopSettings()
         s.taxPercent = 10
         s.marketplaceFeePercent = 10
-        var j = PrintJob()
+        var j = Self.sample
         j.marginPercent = 80
         let r = calc(s, j)
         #expect(r.suggestedPrice == nil)
@@ -91,7 +105,7 @@ struct CostCalculatorTests {
         s.lifetimeHours = 0
         s.resaleValue = 99_999
         s.failureRatePercent = 100
-        var j = PrintJob()
+        var j = Self.sample
         j.partsPerPlate = 0
         j.partWeight = -.infinity
         j.printMinutes = -30
@@ -104,7 +118,7 @@ struct CostCalculatorTests {
 
     @Test("Lucro por hora considera todas as peças da mesa")
     func profitPerHour() {
-        var j = PrintJob()
+        var j = Self.sample
         j.partsPerPlate = 2
         let r = calc(.defaults, j)
         #expect(approx(r.profitPerMachineHour!, r.profitPerPart! * 2 / 6.5))
@@ -112,7 +126,7 @@ struct CostCalculatorTests {
 
     @Test("Resumo usa o nome da peça e o preço em reais")
     func summary() {
-        var j = PrintJob()
+        var j = Self.sample
         j.name = "Suporte de headset"
         let text = QuoteSummary.text(for: calc(.defaults, j), job: j)
         #expect(text.hasPrefix("Orçamento: Suporte de headset"))

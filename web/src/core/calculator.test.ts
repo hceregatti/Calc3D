@@ -17,8 +17,20 @@ import {
 
 // Mesmos casos de Tests/Calc3DCoreTests/CostCalculatorTests.swift.
 const approx = (a: number, b: number, tol = 0.005) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol)
+// Peça de referência (o padrão do app é tudo zerado).
+const sampleJob: PrintJob = {
+  ...defaultJob,
+  partWeight: 85,
+  wastePercent: 5,
+  printHours: 6,
+  printMinutes: 30,
+  setupMinutes: 15,
+  postProcessingMinutes: 20,
+  consumablesPerPlate: 2,
+  marginPercent: 40,
+}
 const calc = (s: Partial<ShopSettings> = {}, j: Partial<PrintJob> = {}) =>
-  calculate({ ...defaultSettings, ...s }, { ...defaultJob, ...j })
+  calculate({ ...defaultSettings, ...s }, { ...sampleJob, ...j })
 
 describe('calculate', () => {
   it('valores padrão produzem os custos esperados', () => {
