@@ -129,7 +129,7 @@ struct SettingsView: View {
         .alert("Restaurar padrões?", isPresented: $confirmReset) {
             Button("Cancelar", role: .cancel) {}
             Button("Restaurar", role: .destructive) { model.resetSettings() }
-        } message: { Text("Volta todos os parâmetros aos valores padrão (moeda e unidade de peso ficam). Toque em Salvar para valer.") }
+        } message: { Text("Volta tudo ao padrão: parâmetros, moeda, unidade de peso, tema e cor de destaque. Toque em Salvar para valer nos parâmetros.") }
     }
 
     private func hourRow(_ title: String, _ value: Double, _ category: CostCategory) -> some View {

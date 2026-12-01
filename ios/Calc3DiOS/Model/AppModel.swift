@@ -406,12 +406,12 @@ final class AppModel {
         lastSavedSettings = settings
     }
 
-    /// Restaura os padrões, mantendo moeda e unidade de peso escolhidas. Só salva ao confirmar.
+    /// Restaura tudo ao padrão: parâmetros (inclusive moeda e unidade de peso) e as preferências
+    /// do aparelho (aparência e cor de destaque). Os parâmetros só valem depois de salvar.
     func resetSettings() {
-        var defaults = ShopSettings.defaults
-        defaults.currency = settings.currency
-        defaults.weightUnit = settings.weightUnit
-        settings = defaults
+        settings = ShopSettings.defaults
+        appearance = .system
+        AccentStore.shared.hex = nil
     }
 
     func saveCompany() {

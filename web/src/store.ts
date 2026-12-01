@@ -1,3 +1,4 @@
+import { PREFS_EVENT, saveAccent } from './accent'
 import { applyDisplay, withValidDisplay } from './core/format'
 import { create } from 'zustand'
 import {
@@ -60,6 +61,7 @@ export function saveTheme(mode: ThemeMode) {
     else localStorage.setItem(THEME_KEY, mode)
   } catch { /* sem armazenamento: vale só nesta sessão */ }
   applyTheme(mode)
+  window.dispatchEvent(new Event(PREFS_EVENT))
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -263,10 +265,13 @@ export const useApp = create<AppState>((set, get) => ({
     set({ savedSettings: settings })
     get().showToast('Parâmetros salvos ✔')
   },
-  // Moeda e unidade são preferências: não voltam ao padrão.
+  // Volta tudo ao padrão: parâmetros (inclusive moeda e unidade), aparência e cor de destaque.
   resetSettings: () => {
-    const { currency, weightUnit } = get().settings
-    set({ settings: { ...defaultSettings, currency, weightUnit } })
+    const settings = { ...defaultSettings }
+    applyDisplay(settings)
+    set({ settings })
+    saveTheme('system')
+    saveAccent(null)
   },
 
   setCompany: (patch) => set({ company: { ...get().company, ...patch } }),

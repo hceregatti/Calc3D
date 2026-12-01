@@ -385,3 +385,7 @@ button:disabled, [aria-disabled='true'] { cursor: default; }
 }
 .accent-swatch.selected { box-shadow: 0 0 0 2px var(--c-surface), 0 0 0 4px var(--c-muted); }
 .accent-input { width: 36px; height: 28px; padding: 0; border: 1px solid var(--c-border); border-radius: 6px; background: none; cursor: pointer; }
+
+/* Menus dos botões do cabeçalho ficam na borda direita da página: abrem para a esquerda
+   (com left: 0 vazariam para fora da janela). */
+.page-header .menu { left: auto; right: 0; }

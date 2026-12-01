@@ -279,12 +279,12 @@ final class CalculatorViewModel {
         screen = .printJob
     }
 
-    /// Restaura os valores padrão, mantendo moeda e unidade de medida escolhidas.
+    /// Restaura tudo ao padrão: parâmetros (inclusive moeda e unidade de peso) e as
+    /// preferências do aparelho (aparência e cor de destaque).
     func resetSettings() {
-        var defaults = ShopSettings.defaults
-        defaults.currency = settings.currency
-        defaults.weightUnit = settings.weightUnit
-        settings = defaults
+        settings = ShopSettings.defaults
+        appearance = .system
+        AccentStore.shared.hex = nil
     }
 
     /// Define o filamento padrão a partir da biblioteca (nil = valores manuais, que ficam como estão).
