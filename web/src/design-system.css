@@ -32,8 +32,8 @@
   --c-surface:    #ffffff;   /* cartões */
   --c-offwhite:   #f2f1ee;   /* fundo do ícone */
 
-  /* Cor de destaque (terracota) e o texto sobre ela */
-  --c-accent:    #c2410c;
+  /* Cor de destaque (padrão preto e branco; o usuário troca em Parâmetros, veja accent.ts) e o texto sobre ela */
+  --c-accent:    #1c1c1a;
   --c-on-accent: #ffffff;
 
   /* Cores categóricas dos gráficos (distintas entre si, uma por categoria de custo) */
@@ -109,7 +109,7 @@
     --c-active:   #34342f;
     --c-bg:       #161614;
     --c-surface:  #1f1f1c;
-    --c-accent:    #f2784b;
+    --c-accent:    #f2f1ee;
     --c-on-accent: #161614;
     --c-chart-1: #6ea4f5; --c-chart-2: #7cc4f2; --c-chart-3: #4fc7b8; --c-chart-4: #a98af0;
     --c-chart-5: #e5c75a; --c-chart-6: #f0766f; --c-chart-7: #7fcf7f; --c-chart-8: #ee86c4;
@@ -132,7 +132,7 @@
   --c-active:   #34342f;
   --c-bg:       #161614;
   --c-surface:  #1f1f1c;
-  --c-accent:    #f2784b;
+  --c-accent:    #f2f1ee;
   --c-on-accent: #161614;
   --c-chart-1: #6ea4f5; --c-chart-2: #7cc4f2; --c-chart-3: #4fc7b8; --c-chart-4: #a98af0;
   --c-chart-5: #e5c75a; --c-chart-6: #f0766f; --c-chart-7: #7fcf7f; --c-chart-8: #ee86c4;
@@ -375,3 +375,13 @@ input[type='file'], input[type='color'], input[type='range']:not(:disabled), .li
   cursor: pointer;
 }
 button:disabled, [aria-disabled='true'] { cursor: default; }
+
+/* Escolha da cor de destaque (Parâmetros) */
+.accent-swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.accent-swatch {
+  width: 28px; height: 28px; border-radius: 50%; padding: 0;
+  border: 1px solid var(--c-border); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.accent-swatch.selected { box-shadow: 0 0 0 2px var(--c-surface), 0 0 0 4px var(--c-muted); }
+.accent-input { width: 36px; height: 28px; padding: 0; border: 1px solid var(--c-border); border-radius: 6px; background: none; cursor: pointer; }

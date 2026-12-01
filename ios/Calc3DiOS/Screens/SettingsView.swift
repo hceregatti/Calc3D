@@ -1,4 +1,5 @@
 import Calc3DCore
+import Calc3DShared
 import SwiftUI
 
 /// Parâmetros fixos: valem para todas as impressões. Só valem depois de salvar.
@@ -102,6 +103,12 @@ struct SettingsView: View {
                 NumberField(title: "Taxa fixa por venda", value: s.fixedFeePerSale, unit: Currency.symbol,
                             hint: "Shopee/Mercado Livre cobram um valor fixo por item", style: .money)
             } header: { Text("Encargos de venda") }
+
+            Section {
+                AccentPickerRow()
+            } header: { Text("Cor de destaque") } footer: {
+                Text("Vale só neste aparelho. O padrão é preto e branco.")
+            }
 
             Section {
                 Button(role: .destructive) { confirmReset = true } label: {

@@ -64,7 +64,7 @@ html[data-sidebar='hidden'] .sidebar { display: none; }
 .row { min-height: 46px; }
 .detail-inner .section { margin-bottom: 0; }
 
-/* ---- Controles: botões cinza "bordered" do macOS, destaque em terracota ---- */
+/* ---- Controles: botões cinza "bordered" do macOS, destaque na cor escolhida (padrão preto e branco) ---- */
 .btn {
   background: var(--c-active); border: 1px solid transparent; border-radius: 8px;
   padding: 5px 13px; font-weight: 500; color: var(--c-ink);
