@@ -321,6 +321,15 @@ private struct QuoteDetail: View {
                     }
                     Divider()
                     LabeledContent("Total", value: Currency.format(quote.result.unitCost)).bold()
+                    if let c = quote.result.saleCharges(settings: quote.settings) {
+                        Divider()
+                        LabeledContent("Impostos (\(SaleChargesFormat.percent(c.taxPercent)))", value: Currency.format(c.tax))
+                        LabeledContent("Taxa do marketplace (\(SaleChargesFormat.percent(c.marketplaceFeePercent)))", value: Currency.format(c.marketplaceFee))
+                        LabeledContent("Taxa fixa por venda", value: Currency.format(c.fixedFee))
+                        LabeledContent("Lucro líquido", value: Currency.format(c.profit))
+                        Divider()
+                        LabeledContent("Preço sugerido", value: Currency.format(c.price)).bold()
+                    }
                 } label: {
                     BadgeLabel("Composição do custo por peça", systemImage: "chart.pie.fill", color: .indigo)
                 }
