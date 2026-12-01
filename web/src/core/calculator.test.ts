@@ -9,6 +9,7 @@ import {
   profitPerMachineHour,
   profitPerPart,
   quoteSummary,
+  saleCharges,
   unitCost,
   type PrintJob,
   type ShopSettings,
@@ -88,5 +89,16 @@ describe('calculate', () => {
     expect(text.startsWith('Orçamento: Suporte de headset')).toBe(true)
     expect(text).toMatch(/Preço sugerido: R\$/)
     expect(quoteSummary(calc(), defaultJob).startsWith('Orçamento impressão 3D')).toBe(true)
+  })
+})
+
+describe('saleCharges', () => {
+  it('decompõe o preço em impostos, taxas e lucro que fecham com o custo', () => {
+    const s = { ...defaultSettings }
+    const job = { ...defaultJob, partWeight: 100, marginPercent: 30 }
+    const r = calculate(s, job)
+    const c = saleCharges(r, s)!
+    expect(c.tax).toBeCloseTo((r.suggestedPrice! * s.taxPercent) / 100)
+    expect(unitCost(r) + c.fixedFee + c.tax + c.marketplaceFee + c.profit).toBeCloseTo(c.price)
   })
 })

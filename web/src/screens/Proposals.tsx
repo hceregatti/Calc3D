@@ -349,7 +349,7 @@ function PartCalculatorModal({ onClose }: { onClose: () => void }) {
         </div>
         <aside className="split-side">
           <PriceCard result={result} />
-          <BreakdownCard result={result} />
+          <BreakdownCard result={result} settings={settings} />
         </aside>
       </div>
     </Modal>

@@ -176,6 +176,33 @@ export const profitPerMachineHour = (r: CostResult) => {
   const profit = profitPerPart(r)
   return profit === null || r.printHours <= 0 ? null : (profit * r.partsPerPlate) / r.printHours
 }
+
+export interface SaleCharges {
+  price: number
+  taxPercent: number
+  tax: number
+  marketplaceFeePercent: number
+  marketplaceFee: number
+  fixedFee: number
+  profit: number
+}
+
+/** Decompõe o preço sugerido em impostos, taxas e lucro (por peça). Null se não há preço. */
+export function saleCharges(r: CostResult, s: ShopSettings): SaleCharges | null {
+  if (r.suggestedPrice === null) return null
+  const taxPercent = nonNegative(s.taxPercent)
+  const marketplaceFeePercent = nonNegative(s.marketplaceFeePercent)
+  return {
+    price: r.suggestedPrice,
+    taxPercent,
+    tax: (r.suggestedPrice * taxPercent) / 100,
+    marketplaceFeePercent,
+    marketplaceFee: (r.suggestedPrice * marketplaceFeePercent) / 100,
+    fixedFee: nonNegative(s.fixedFeePerSale),
+    profit: (r.suggestedPrice * r.marginPercent) / 100,
+  }
+}
+
 export const canPrice = (r: CostResult) =>
   r.suggestedPrice !== null && Number.isFinite(r.suggestedPrice) && r.suggestedPrice >= 0
 
