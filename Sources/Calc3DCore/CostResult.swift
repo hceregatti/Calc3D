@@ -121,3 +121,43 @@ extension CostResult {
         }
     }
 }
+
+/// Impostos, taxas e lucro embutidos no preço sugerido de uma peça.
+/// Todos os valores são por peça; `unitCost + fixedFee + tax + marketplaceFee + profit == price`.
+public struct SaleCharges: Equatable, Sendable {
+    public let price: Double
+    public let taxPercent: Double
+    public let tax: Double
+    public let marketplaceFeePercent: Double
+    public let marketplaceFee: Double
+    public let fixedFee: Double
+    public let profit: Double
+
+    /// Impostos + taxas (percentuais e fixa) que saem do preço.
+    public var totalCharges: Double { tax + marketplaceFee + fixedFee }
+}
+
+public enum SaleChargesFormat {
+    /// "6%", "14,5%": percentual (0–100) no formato da moeda escolhida.
+    public static func percent(_ value: Double) -> String {
+        (value / 100).formatted(.percent.precision(.fractionLength(0...2)).locale(Currency.locale))
+    }
+}
+
+extension CostResult {
+    /// Decompõe o preço sugerido nos encargos de venda. `nil` se não há preço.
+    public func saleCharges(settings s: ShopSettings) -> SaleCharges? {
+        guard let price = suggestedPrice else { return nil }
+        let taxPercent = Sanitize.nonNegative(s.taxPercent)
+        let feePercent = Sanitize.nonNegative(s.marketplaceFeePercent)
+        return SaleCharges(
+            price: price,
+            taxPercent: taxPercent,
+            tax: price * taxPercent / 100,
+            marketplaceFeePercent: feePercent,
+            marketplaceFee: price * feePercent / 100,
+            fixedFee: Sanitize.nonNegative(s.fixedFeePerSale),
+            profit: price * marginPercent / 100
+        )
+    }
+}
