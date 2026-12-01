@@ -1,7 +1,7 @@
 {
   "name": "calc3d-windows",
   "productName": "Calc3D",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "Calc3D para Windows: custo e preço de peças impressas em 3D",
   "private": true,
   "main": "main.cjs",
