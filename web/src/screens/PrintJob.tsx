@@ -48,15 +48,21 @@ export function PrintJobScreen() {
   const settings = useApp((s) => s.settings)
   const go = useApp((s) => s.go)
   const newJob = useApp((s) => s.newJob)
+  const editing = useApp((s) => s.quotes.find((q) => q.id === s.editingQuoteId)) ?? null
   const result = useMemo(() => calculate(settings, job), [settings, job])
 
   return (
     <div className="page">
-      <PageHeader title="Calcular peça">
+      <PageHeader title={editing ? 'Editar peça' : 'Calcular peça'}>
         <button className="btn" onClick={newJob}>
-          <Plus size={16} /> Nova peça
+          <Plus size={16} /> {editing ? 'Cancelar edição' : 'Nova peça'}
         </button>
       </PageHeader>
+      {editing && (
+        <p className="muted">
+          Editando “{displayName(editing.job.name, 'peça sem nome')}”. “Salvar alterações” sobrescreve a peça; orçamentos já criados não mudam.
+        </p>
+      )}
       <div className="split">
         <div className="split-main">
           <PartForm job={job} setJob={setJob} settings={settings} onEditSettings={() => go('settings')} />
@@ -283,6 +289,8 @@ export function BreakdownCard({ result, settings }: { result: CostResult; settin
 
 function ResultActions({ job, result }: { job: PrintJob; result: CostResult }) {
   const saveQuote = useApp((s) => s.saveQuote)
+  const updateQuote = useApp((s) => s.updateQuote)
+  const editing = useApp((s) => s.quotes.some((q) => q.id === s.editingQuoteId))
   const showToast = useApp((s) => s.showToast)
   const proposals = useApp((s) => s.proposals)
   const settings = useApp((s) => s.settings)
@@ -300,10 +308,15 @@ function ResultActions({ job, result }: { job: PrintJob; result: CostResult }) {
     <div className="actions-col">
       <div className="btn-row">
         <button className="btn primary" onClick={() => {
-          saveQuote(job)
-          showToast('Peça salva no histórico ✔')
+          if (editing) {
+            updateQuote(job)
+            showToast('Peça atualizada ✔')
+          } else {
+            saveQuote(job)
+            showToast('Peça salva no histórico ✔')
+          }
         }}>
-          <Bookmark size={16} /> Salvar peça
+          <Bookmark size={16} /> {editing ? 'Salvar alterações' : 'Salvar peça'}
         </button>
         <button className="btn" onClick={async () => {
           try {
@@ -331,7 +344,7 @@ function ResultActions({ job, result }: { job: PrintJob; result: CostResult }) {
           </div>
         )}
       </div>
-      <button className="btn ghost" onClick={newJob}>Nova peça</button>
+      <button className="btn ghost" onClick={newJob}>{editing ? 'Cancelar edição' : 'Nova peça'}</button>
     </div>
   )
 }
