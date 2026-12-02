@@ -1,4 +1,4 @@
-import { Box, FilePlus2, Layers, Plus, RotateCcw, Settings, Trash2, PieChart } from 'lucide-react'
+import { Box, FilePlus2, Pencil, Layers, Plus, RotateCcw, Settings, Trash2, PieChart } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CATEGORIES, PRICING_ERROR, money, canPrice, derived, number, plateCost, saleCharges, unitCost } from '../core/calculator'
 import { pricePerBulk, weight } from '../core/format'
@@ -124,7 +124,7 @@ function QuotePhoto({ imageId }: { imageId: string | null }) {
 }
 
 function QuoteDetail({ quote }: { quote: QuoteRecord }) {
-  const { renameQuote, useQuoteAsBase, deleteQuote, askConfirm } = useApp()
+  const { renameQuote, editQuote, useQuoteAsBase, deleteQuote, askConfirm } = useApp()
   const [name, setName] = useState(quote.job.name)
   useEffect(() => setName(quote.job.name), [quote.id, quote.job.name])
   const r = quote.result
@@ -180,6 +180,9 @@ function QuoteDetail({ quote }: { quote: QuoteRecord }) {
 
       <div className="btn-row">
         <AddToProposalMenu quotes={[quote]} />
+        <button className="btn" onClick={() => editQuote(quote)} title="Abre a peça na calculadora e salva por cima dela">
+          <Pencil size={16} /> Editar
+        </button>
         <button className="btn" onClick={() => useQuoteAsBase(quote)}>
           <RotateCcw size={16} /> Usar como base
         </button>

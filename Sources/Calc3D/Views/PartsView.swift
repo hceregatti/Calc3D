@@ -15,6 +15,8 @@ struct PartsView: View {
                 SelectionList(items: model.quotes, selection: $model.selectedQuoteIDs) { quote in
                     QuoteRow(quote: quote)
                         .contextMenu {
+                            Button("Editar") { model.editQuote(quote) }
+                                .pointerCursor()
                             Button("Usar como base") { model.useQuoteAsBase(quote) }
                                 .pointerCursor()
                             AddToProposalMenu(quotes: contextQuotes(for: quote))
@@ -73,6 +75,7 @@ struct PartsView: View {
                     ),
                     canSaveName: model.quoteNameHasUnsavedChanges(for: quote),
                     onSaveName: { model.saveQuoteName(for: quote) },
+                    onEdit: { model.editQuote(quote) },
                     useAsBase: { model.useQuoteAsBase(quote) },
                     onDelete: { model.quotePendingDeletionID = quote.id }
                 )
@@ -266,6 +269,7 @@ private struct QuoteDetail: View {
     @Binding var nameDraft: String
     let canSaveName: Bool
     let onSaveName: () -> Void
+    let onEdit: () -> Void
     let useAsBase: () -> Void
     let onDelete: () -> Void
 
@@ -345,6 +349,11 @@ private struct QuoteDetail: View {
                 HStack {
                     AddToProposalMenu(quotes: [quote])
                         .fixedSize()
+                    Button(action: onEdit) {
+                        Label("Editar", systemImage: "pencil.circle.fill")
+                    }
+                        .help("Abre a peça na calculadora e salva por cima dela")
+                        .pointerCursor()
                     Button(action: useAsBase) {
                         Label("Usar como base", systemImage: "arrow.uturn.backward.circle.fill")
                     }

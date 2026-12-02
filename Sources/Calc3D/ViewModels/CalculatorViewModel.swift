@@ -154,6 +154,12 @@ final class CalculatorViewModel {
     private(set) var quoteFeedback: String?
     private(set) var proposalPDFFeedback: String?
     private(set) var quotes: [QuoteRecord]
+    /// Peça salva em edição na calculadora; nil = cálculo novo.
+    private(set) var editingQuoteID: UUID?
+
+    var editingQuote: QuoteRecord? {
+        editingQuoteID.flatMap { id in quotes.first { $0.id == id } }
+    }
     private(set) var proposals: [ProposalRecord]
     /// Biblioteca de filamentos (salva automaticamente a cada alteração).
     var filaments: [Filament] {
@@ -275,6 +281,7 @@ final class CalculatorViewModel {
 
     /// Começa uma nova impressão com os valores padrão, mantendo os parâmetros fixos.
     func newJob() {
+        editingQuoteID = nil
         calculator.load(.defaults)
         screen = .printJob
     }
@@ -431,6 +438,16 @@ final class CalculatorViewModel {
     }
 
     func saveQuote() {
+        if let original = editingQuote, let index = quotes.firstIndex(where: { $0.id == original.id }) {
+            // Edição: sobrescreve a mesma peça (mesmo id e data), sem tocar nos orçamentos já criados.
+            quotes[index] = QuoteRecord(id: original.id, savedAt: original.savedAt, job: job, settings: settings, result: result)
+            quotesStore.save(quotes); onLocalDataChange?()
+            selectedQuoteIDs = [original.id]
+            editingQuoteID = nil
+            pruneImages()
+            showQuoteFeedback("Peça atualizada ✔")
+            return
+        }
         let quote = QuoteRecord(job: job, settings: settings, result: result)
         quotes.insert(quote, at: 0)
         quotesStore.save(quotes); onLocalDataChange?()
@@ -440,6 +457,7 @@ final class CalculatorViewModel {
 
     func deleteQuote(_ quote: QuoteRecord) {
         quotes.removeAll { $0.id == quote.id }
+        if editingQuoteID == quote.id { editingQuoteID = nil }
         quotesStore.save(quotes); onLocalDataChange?()
         selectedQuoteIDs.remove(quote.id)
         pruneImages()
@@ -727,8 +745,21 @@ final class CalculatorViewModel {
     }
 
     func useQuoteAsBase(_ quote: QuoteRecord) {
+        editingQuoteID = nil
         calculator.load(quote.job)
         screen = .printJob
+    }
+
+    /// Abre a peça salva na calculadora; "Salvar alterações" sobrescreve a mesma peça.
+    func editQuote(_ quote: QuoteRecord) {
+        calculator.load(quote.job)
+        editingQuoteID = quote.id
+        screen = .printJob
+    }
+
+    /// Sai do modo edição sem alterar a peça salva e volta ao cálculo em branco.
+    func cancelQuoteEdit() {
+        newJob()
     }
 
     func copySummary() {
