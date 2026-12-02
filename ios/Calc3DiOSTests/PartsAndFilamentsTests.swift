@@ -102,4 +102,32 @@ struct PartsAndFilamentsTests {
         #expect(model.calculator.job.name == "Base")
         #expect(model.calculator.job.partWeight == 321)
     }
+
+    @Test func editPartOverwritesSamePartAndKeepsProposals() {
+        let model = makeModel()
+        let part = savedPart(model, name: "Original", weight: 100)
+        model.newJob()
+        model.editPart(part)
+        #expect(model.editingPartID == part.id)
+        #expect(model.selectedTab == AppTab.calculate.rawValue)
+        #expect(model.calculator.job.partWeight == 100)
+        model.calculator.job.name = "Corrigida"
+        model.calculator.job.partWeight = 250
+        model.saveCurrentPartAndReset()
+        #expect(model.parts.count == 1)
+        #expect(model.parts.first?.id == part.id)
+        #expect(model.parts.first?.savedAt == part.savedAt)
+        #expect(model.parts.first?.job.name == "Corrigida")
+        #expect(model.parts.first?.job.partWeight == 250)
+        #expect(model.editingPartID == nil)
+    }
+
+    @Test func useAsBaseAfterEditSavesNewPart() {
+        let model = makeModel()
+        let part = savedPart(model, name: "A", weight: 10)
+        model.editPart(part)
+        model.useQuoteAsBase(part)
+        model.saveCurrentPart()
+        #expect(model.parts.count == 2)
+    }
 }

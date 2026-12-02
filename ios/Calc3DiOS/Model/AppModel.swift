@@ -19,6 +19,12 @@ enum AppTab: Int {
 @Observable
 final class AppModel {
     private(set) var parts: [QuoteRecord]
+    /// Peça salva em edição na aba Calcular; nil = cálculo novo.
+    private(set) var editingPartID: UUID?
+
+    var editingPart: QuoteRecord? {
+        editingPartID.flatMap { id in parts.first { $0.id == id } }
+    }
     private(set) var proposals: [ProposalRecord]
     private(set) var filaments: [Filament]
     /// Parâmetros fixos e perfil da empresa: edite e chame `saveSettings()` / `saveCompany()`.
@@ -107,6 +113,7 @@ final class AppModel {
     }
 
     func deletePart(_ part: QuoteRecord) {
+        if editingPartID == part.id { editingPartID = nil }
         parts.removeAll { $0.id == part.id }
         quotesStore.save(parts); didChange()
         pruneImages()
@@ -255,12 +262,20 @@ final class AppModel {
         quote.result.suggestedPrice.map { $0.isFinite && $0 >= 0 } ?? false
     }
 
-    func newJob() { calculator.load(.defaults) }
+    func newJob() {
+        editingPartID = nil
+        calculator.load(.defaults)
+    }
 
     /// Salva a peça em cálculo no histórico (como o Mac: sempre uma peça nova).
     @discardableResult
     func saveCurrentPart() -> QuoteRecord {
-        let part = calculator.snapshot
+        var part = calculator.snapshot
+        if let original = editingPart {
+            // Edição: sobrescreve a mesma peça (mesmo id e data), sem tocar nos orçamentos já criados.
+            part = QuoteRecord(id: original.id, savedAt: original.savedAt, job: part.job,
+                               settings: part.settings, result: part.result)
+        }
         savePart(part)
         return part
     }
@@ -332,7 +347,17 @@ final class AppModel {
     }
 
     /// Carrega a peça salva no cálculo atual.
-    func useQuoteAsBase(_ quote: QuoteRecord) { calculator.load(quote.job) }
+    func useQuoteAsBase(_ quote: QuoteRecord) {
+        editingPartID = nil
+        calculator.load(quote.job)
+    }
+
+    /// Abre a peça salva na aba Calcular; salvar sobrescreve a mesma peça.
+    func editPart(_ part: QuoteRecord) {
+        calculator.load(part.job)
+        editingPartID = part.id
+        selectedTab = AppTab.calculate.rawValue
+    }
 
     // MARK: - Filamentos
 
