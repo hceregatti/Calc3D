@@ -22,11 +22,18 @@ struct ResultsPanel: View {
 
     private var actions: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let editing = model.editingQuote {
+                Label("Editando \"\(editing.job.name.isEmpty ? "peça sem nome" : editing.job.name)\"",
+                      systemImage: "pencil.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(Theme.muted)
+            }
             HStack {
                 Button {
                     model.saveQuote()
                 } label: {
-                    Label("Salvar peça", systemImage: "bookmark.fill")
+                    Label(model.editingQuote == nil ? "Salvar peça" : "Salvar alterações",
+                          systemImage: "bookmark.fill")
                 }
                 .buttonStyle(.primary)
                     .pointerCursor()
@@ -64,8 +71,13 @@ struct ResultsPanel: View {
             .help("Adiciona o cálculo atual a um orçamento sem salvá-lo no histórico de peças")
                 .pointerCursor()
 
-            Button("Nova peça") { model.newJob() }
-                .pointerCursor()
+            if model.editingQuote != nil {
+                Button("Cancelar edição") { model.cancelQuoteEdit() }
+                    .pointerCursor()
+            } else {
+                Button("Nova peça") { model.newJob() }
+                    .pointerCursor()
+            }
             if let feedback = model.quoteFeedback ?? model.copyFeedback {
                 Text(feedback)
                     .font(.callout)

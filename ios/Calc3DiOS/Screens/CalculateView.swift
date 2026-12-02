@@ -56,6 +56,16 @@ struct CalculateView: View {
         let j = $calc.job
 
         Form {
+            if !isForProposal, let editing = model.editingPart {
+                Section {
+                    Label("Editando “\(editing.job.name.isEmpty ? "peça sem nome" : editing.job.name)”",
+                          systemImage: "pencil.circle.fill")
+                        .foregroundStyle(Theme.muted)
+                        .frame(minHeight: Theme.minTouch, alignment: .leading)
+                    Button("Cancelar edição") { model.newJob(); feedback = nil }
+                        .frame(minHeight: Theme.minTouch, alignment: .leading)
+                }
+            }
             Section {
                 HStack(alignment: .top, spacing: 12) {
                     photoSlot
@@ -128,24 +138,28 @@ struct CalculateView: View {
         .navigationTitle(isForProposal ? "Peça para o orçamento" : "Calcular peça")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { calculator.load(.defaults); feedback = nil } label: { Label("Nova peça", systemImage: "plus.circle") }
+                Button {
+                    if isForProposal { calculator.load(.defaults) } else { model.newJob() }
+                    feedback = nil
+                } label: { Label("Nova peça", systemImage: "plus.circle") }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if !keyboardVisible { priceBar } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
-        .alert("Salvar peça?", isPresented: $confirmSave) {
+        .alert(isEditingPart ? "Salvar alterações?" : "Salvar peça?", isPresented: $confirmSave) {
             Button("Salvar") {
+                let wasEditing = isEditingPart
                 model.saveCurrentPartAndReset()
                 feedback = nil
                 KeyboardNavigator.dismiss()
-                showToast("Peça salva no histórico")
+                showToast(wasEditing ? "Peça atualizada" : "Peça salva no histórico")
                 scrollToTop += 1
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
             let name = calculator.job.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            Text("\(name.isEmpty ? "A peça em cálculo" : "“\(name)”") será guardada no histórico com o preço de \(calculator.result.suggestedPrice.map(Currency.format) ?? "—").")
+            Text("\(name.isEmpty ? "A peça em cálculo" : "“\(name)”") \(isEditingPart ? "substituirá a peça salva, sem mudar orçamentos já criados, com o preço de" : "será guardada no histórico com o preço de") \(calculator.result.suggestedPrice.map(Currency.format) ?? "—").")
         }
         .sheet(isPresented: $showImporter) {
             ModelImportPicker { urls in if let url = urls.first { calculator.importModel(from: url) } }
@@ -218,6 +232,7 @@ struct CalculateView: View {
 
     private var canPrice: Bool { calculator.canPrice }
     private var isForProposal: Bool { forProposal != nil }
+    private var isEditingPart: Bool { !isForProposal && model.editingPart != nil }
 
     private var actions: some View {
         VStack(spacing: 10) {
@@ -230,7 +245,7 @@ struct CalculateView: View {
                 .buttonStyle(.primary)
                 .disabled(!canPrice)
             } else {
-            Button { confirmSave = true } label: { Label("Salvar peça", systemImage: "bookmark.fill") }
+            Button { confirmSave = true } label: { Label(isEditingPart ? "Salvar alterações" : "Salvar peça", systemImage: "bookmark.fill") }
                 .buttonStyle(.primary)
 
             Button {
