@@ -96,6 +96,8 @@ interface AppState {
   company: CompanyProfile
   savedCompany: CompanyProfile
   job: PrintJob
+  /** Peça salva em edição na calculadora (não persistido); null = cálculo novo. */
+  editingQuoteId: string | null
   quotes: QuoteRecord[]
   filaments: Filament[]
   selectedFilamentId: string | null
@@ -129,6 +131,9 @@ interface AppState {
   renameQuote: (id: string, name: string) => void
   deleteQuote: (id: string) => void
   useQuoteAsBase: (quote: QuoteRecord) => void
+  /** Abre a peça salva na calculadora; `updateQuote` sobrescreve a mesma peça. */
+  editQuote: (quote: QuoteRecord) => void
+  updateQuote: (job: PrintJob) => QuoteRecord | null
   setSelectedQuoteIds: (ids: string[]) => void
 
   addFilament: () => void
@@ -208,6 +213,7 @@ function syncDefaultFilament() {
 
 export const useApp = create<AppState>((set, get) => ({
   screen: screenFromHash(),
+  editingQuoteId: null,
   settings: initialSettings,
   savedSettings: initialSettings,
   company: initialCompany,
@@ -246,6 +252,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   newJob: () => {
+    set({ editingQuoteId: null })
     get().setJob({ ...defaultJob })
     get().go('printJob')
   },
@@ -357,14 +364,34 @@ export const useApp = create<AppState>((set, get) => ({
 
   deleteQuote: (id) => {
     const quotes = get().quotes.filter((q) => q.id !== id)
-    set({ quotes, selectedQuoteIds: get().selectedQuoteIds.filter((s) => s !== id) })
+    set({ quotes, editingQuoteId: get().editingQuoteId === id ? null : get().editingQuoteId, selectedQuoteIds: get().selectedQuoteIds.filter((s) => s !== id) })
     save(KEYS.quotes, quotes)
     get().cleanupImages()
   },
 
   useQuoteAsBase: (quote) => {
+    set({ editingQuoteId: null })
     get().setJob({ ...quote.job })
     get().go('printJob')
+  },
+
+  editQuote: (quote) => {
+    get().setJob({ ...quote.job })
+    set({ editingQuoteId: quote.id })
+    get().go('printJob')
+  },
+
+  updateQuote: (job) => {
+    const { editingQuoteId, settings, quotes } = get()
+    const original = quotes.find((q) => q.id === editingQuoteId)
+    if (!original) return null
+    // Sobrescreve a mesma peça (mesmo id e data), sem tocar nos orçamentos já criados.
+    const updated: QuoteRecord = { ...original, job: { ...job }, settings: { ...settings }, result: calculate(settings, job) }
+    const next = quotes.map((q) => (q.id === original.id ? updated : q))
+    set({ quotes: next, editingQuoteId: null })
+    save(KEYS.quotes, next)
+    get().cleanupImages()
+    return updated
   },
 
   setSelectedQuoteIds: (ids) => set({ selectedQuoteIds: ids }),
