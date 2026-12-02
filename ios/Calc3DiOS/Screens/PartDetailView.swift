@@ -67,6 +67,10 @@ struct PartDetailView: View {
                 Section {
                     AddPartsMenu(parts: [part]) { if $0 != nil { feedback = "Adicionado ao orçamento ✔" } }
                         .frame(minHeight: Theme.minTouch)
+                    Button { model.editPart(part) } label: {
+                        Label("Editar", systemImage: "pencil.circle")
+                            .frame(minHeight: Theme.minTouch, alignment: .leading)
+                    }
                     Button { model.useQuoteAsBase(part); feedback = "Carregada na aba Calcular ✔" } label: {
                         Label("Usar como base", systemImage: "arrow.uturn.backward.circle")
                             .frame(minHeight: Theme.minTouch, alignment: .leading)

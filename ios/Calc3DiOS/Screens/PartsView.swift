@@ -41,6 +41,7 @@ struct PartsView: View {
                             Button("Excluir", role: .destructive) { pendingDeletion = part }
                         }
                         .contextMenu {
+                            Button { model.editPart(part) } label: { Label("Editar", systemImage: "pencil") }
                             Button { model.useQuoteAsBase(part) } label: { Label("Usar como base", systemImage: "arrow.uturn.backward") }
                             AddPartsMenu(parts: [part]) { createdProposal = $0 }
                         }
