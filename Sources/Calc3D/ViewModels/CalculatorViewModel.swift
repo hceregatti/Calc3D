@@ -86,6 +86,8 @@ final class CalculatorViewModel {
     /// Peças selecionadas no histórico (permite seleção múltipla).
     var selectedQuoteIDs: Set<UUID> = []
     var quotePendingDeletionID: UUID?
+    /// Peça já salva idêntica à que o usuário tentou salvar; aguarda decisão de substituir.
+    private(set) var duplicateQuoteID: UUID?
     var quoteNameDraftID: UUID?
     var quoteNameDraft = ""
 
@@ -449,10 +451,30 @@ final class CalculatorViewModel {
             return
         }
         let quote = QuoteRecord(job: job, settings: settings, result: result)
+        if let existing = quote.duplicate(in: quotes) {
+            duplicateQuoteID = existing.id
+            return
+        }
         quotes.insert(quote, at: 0)
         quotesStore.save(quotes); onLocalDataChange?()
         selectedQuoteIDs = [quote.id]
         showQuoteFeedback("Peça salva no histórico ✔")
+    }
+
+    var duplicateQuote: QuoteRecord? {
+        duplicateQuoteID.flatMap { id in quotes.first { $0.id == id } }
+    }
+
+    /// Resolve o aviso de peça repetida: substitui a já salva ou descarta o novo salvamento.
+    func resolveDuplicateQuote(replace: Bool) {
+        defer { duplicateQuoteID = nil }
+        guard replace, let existing = duplicateQuote,
+              let index = quotes.firstIndex(where: { $0.id == existing.id }) else { return }
+        quotes[index] = QuoteRecord(id: existing.id, savedAt: existing.savedAt, job: job, settings: settings, result: result)
+        quotesStore.save(quotes); onLocalDataChange?()
+        selectedQuoteIDs = [existing.id]
+        pruneImages()
+        showQuoteFeedback("Peça substituída ✔")
     }
 
     func deleteQuote(_ quote: QuoteRecord) {

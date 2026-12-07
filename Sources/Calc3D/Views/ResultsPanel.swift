@@ -18,6 +18,19 @@ struct ResultsPanel: View {
             .padding(20)
         }
         .background(Theme.bg)
+        .alert(
+            "Peça já salva",
+            isPresented: Binding(
+                get: { model.duplicateQuoteID != nil },
+                set: { _ in }
+            )
+        ) {
+            Button("Substituir") { model.resolveDuplicateQuote(replace: true) }
+            Button("Cancelar", role: .cancel) { model.resolveDuplicateQuote(replace: false) }
+        } message: {
+            let name = model.duplicateQuote?.job.name ?? ""
+            Text("\(name.isEmpty ? "Esta peça" : "\"\(name)\"") já está salva com o mesmo valor e os mesmos parâmetros. Deseja substituir a peça já salva?")
+        }
     }
 
     private var actions: some View {
