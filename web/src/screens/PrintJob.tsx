@@ -290,6 +290,9 @@ export function BreakdownCard({ result, settings }: { result: CostResult; settin
 function ResultActions({ job, result }: { job: PrintJob; result: CostResult }) {
   const saveQuote = useApp((s) => s.saveQuote)
   const updateQuote = useApp((s) => s.updateQuote)
+  const findDuplicateQuote = useApp((s) => s.findDuplicateQuote)
+  const replaceQuote = useApp((s) => s.replaceQuote)
+  const askConfirm = useApp((s) => s.askConfirm)
   const editing = useApp((s) => s.quotes.some((q) => q.id === s.editingQuoteId))
   const showToast = useApp((s) => s.showToast)
   const proposals = useApp((s) => s.proposals)
@@ -312,6 +315,19 @@ function ResultActions({ job, result }: { job: PrintJob; result: CostResult }) {
             updateQuote(job)
             showToast('Peça atualizada ✔')
           } else {
+            const duplicate = findDuplicateQuote(job)
+            if (duplicate) {
+              askConfirm({
+                title: 'Peça já salva',
+                message: `${displayName(duplicate.job.name, 'Esta peça')} já está salva com o mesmo valor e os mesmos parâmetros. Deseja substituir a peça já salva?`,
+                confirmLabel: 'Substituir',
+                onConfirm: () => {
+                  replaceQuote(duplicate.id, job)
+                  showToast('Peça substituída ✔')
+                },
+              })
+              return
+            }
             saveQuote(job)
             showToast('Peça salva no histórico ✔')
           }

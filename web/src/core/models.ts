@@ -225,3 +225,19 @@ export function normalizeProposal(raw: Proposal): Proposal {
     })),
   }
 }
+
+type QuoteLike = Pick<QuoteRecord, 'job' | 'settings' | 'result'>
+
+/** Duplicata: mesmo nome (sem maiúsculas/espaços nas pontas), preço sugerido e parâmetros. */
+export function isDuplicateQuote(a: QuoteLike, b: QuoteLike): boolean {
+  const norm = (j: PrintJob) => ({ ...j, name: j.name.trim().toLowerCase() })
+  return (
+    a.result.suggestedPrice === b.result.suggestedPrice &&
+    JSON.stringify(sortKeys(a.settings)) === JSON.stringify(sortKeys(b.settings)) &&
+    JSON.stringify(sortKeys(norm(a.job))) === JSON.stringify(sortKeys(norm(b.job)))
+  )
+}
+
+function sortKeys(o: object): object {
+  return Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1)))
+}

@@ -11,6 +11,7 @@ import {
 } from './core/calculator'
 import {
   defaultCompany,
+  isDuplicateQuote,
   newItem,
   newProposal,
   normalizeProposal,
@@ -134,6 +135,10 @@ interface AppState {
   /** Abre a peça salva na calculadora; `updateQuote` sobrescreve a mesma peça. */
   editQuote: (quote: QuoteRecord) => void
   updateQuote: (job: PrintJob) => QuoteRecord | null
+  /** Peça já salva com o mesmo nome, preço e parâmetros do cálculo atual (ou null). */
+  findDuplicateQuote: (job: PrintJob) => QuoteRecord | null
+  /** Sobrescreve a peça salva `id` com o cálculo atual (mesmo id e data). */
+  replaceQuote: (id: string, job: PrintJob) => QuoteRecord | null
   setSelectedQuoteIds: (ids: string[]) => void
 
   addFilament: () => void
@@ -382,8 +387,19 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   updateQuote: (job) => {
-    const { editingQuoteId, settings, quotes } = get()
-    const original = quotes.find((q) => q.id === editingQuoteId)
+    const id = get().editingQuoteId
+    return id ? get().replaceQuote(id, job) : null
+  },
+
+  findDuplicateQuote: (job) => {
+    const { settings, quotes } = get()
+    const candidate = { job, settings, result: calculate(settings, job) }
+    return quotes.find((q) => isDuplicateQuote(candidate, q)) ?? null
+  },
+
+  replaceQuote: (id, job) => {
+    const { settings, quotes } = get()
+    const original = quotes.find((q) => q.id === id)
     if (!original) return null
     // Sobrescreve a mesma peça (mesmo id e data), sem tocar nos orçamentos já criados.
     const updated: QuoteRecord = { ...original, job: { ...job }, settings: { ...settings }, result: calculate(settings, job) }
