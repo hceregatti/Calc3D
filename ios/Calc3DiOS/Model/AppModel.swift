@@ -267,11 +267,17 @@ final class AppModel {
         calculator.load(.defaults)
     }
 
-    /// Salva a peça em cálculo no histórico (como o Mac: sempre uma peça nova).
+    /// Peça já salva idêntica à em cálculo (nome, preço e parâmetros); nil na edição ou se não houver.
+    var duplicateOfCurrentPart: QuoteRecord? {
+        editingPart == nil ? calculator.snapshot.duplicate(in: parts) : nil
+    }
+
+    /// Salva a peça em cálculo no histórico. Em edição ou se já houver uma idêntica salva
+    /// (o app avisa antes), sobrescreve a existente em vez de criar outra.
     @discardableResult
     func saveCurrentPart() -> QuoteRecord {
         var part = calculator.snapshot
-        if let original = editingPart {
+        if let original = editingPart ?? duplicateOfCurrentPart {
             // Edição: sobrescreve a mesma peça (mesmo id e data), sem tocar nos orçamentos já criados.
             part = QuoteRecord(id: original.id, savedAt: original.savedAt, job: part.job,
                                settings: part.settings, result: part.result)

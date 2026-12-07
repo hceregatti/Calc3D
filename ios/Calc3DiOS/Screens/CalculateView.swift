@@ -147,19 +147,24 @@ struct CalculateView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if !keyboardVisible { priceBar } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
-        .alert(isEditingPart ? "Salvar alterações?" : "Salvar peça?", isPresented: $confirmSave) {
-            Button("Salvar") {
+        .alert(isDuplicatePart ? "Peça já salva" : isEditingPart ? "Salvar alterações?" : "Salvar peça?", isPresented: $confirmSave) {
+            Button(isDuplicatePart ? "Substituir" : "Salvar") {
                 let wasEditing = isEditingPart
+                let wasDuplicate = isDuplicatePart
                 model.saveCurrentPartAndReset()
                 feedback = nil
                 KeyboardNavigator.dismiss()
-                showToast(wasEditing ? "Peça atualizada" : "Peça salva no histórico")
+                showToast(wasEditing ? "Peça atualizada" : wasDuplicate ? "Peça substituída" : "Peça salva no histórico")
                 scrollToTop += 1
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
             let name = calculator.job.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if isDuplicatePart {
+                Text("\(name.isEmpty ? "Esta peça" : "“\(name)”") já está salva com o mesmo valor e os mesmos parâmetros. Deseja substituir a peça já salva?")
+            } else {
             Text("\(name.isEmpty ? "A peça em cálculo" : "“\(name)”") \(isEditingPart ? "substituirá a peça salva, sem mudar orçamentos já criados, com o preço de" : "será guardada no histórico com o preço de") \(calculator.result.suggestedPrice.map(Currency.format) ?? "—").")
+            }
         }
         .sheet(isPresented: $showImporter) {
             ModelImportPicker { urls in if let url = urls.first { calculator.importModel(from: url) } }
@@ -232,6 +237,7 @@ struct CalculateView: View {
 
     private var canPrice: Bool { calculator.canPrice }
     private var isForProposal: Bool { forProposal != nil }
+    private var isDuplicatePart: Bool { !isForProposal && model.duplicateOfCurrentPart != nil }
     private var isEditingPart: Bool { !isForProposal && model.editingPart != nil }
 
     private var actions: some View {
